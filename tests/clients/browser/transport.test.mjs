@@ -55,19 +55,16 @@ test("parseWorkerReply: truncated ok reply yields status only", () => {
 	assert.deepEqual(parseWorkerReply(new Uint8Array([0, 1, 2, 3])), { status: 0 });
 });
 
-test("parseWorkerReply: a 72-byte v2 reply is read through the 36-byte v1 path", () => {
+test("parseWorkerReply: a v2 reply exposes the stable core digest", () => {
 	// ADR-013 §3: `fingerprint_result` appends the stable-core triple
 	// (`core_digest[32]`, `core_feature_count u16`, `core_version u16`) after
-	// the untouched v1 prefix. The SDK 1.0 parse must therefore see exactly
-	// the same fields as a 36-byte v1 body and ignore the trailing bytes — no
-	// new public symbol, no changed value. This is the compatibility gate for
-	// the append-extend.
+	// the untouched v1 prefix. Since 0.7.2 the SDK surfaces that triple: it is
+	// the only value that survives a window resize, so consumers must be able
+	// to read it without hand-decoding the raw body.
 	const digest = "db29fc13d8dad5dc0bd7b1f997155cff411f3da88a597619f5e0d67a251e6c75";
+	const coreDigest = "ab".repeat(32);
 	const v1 = new Uint8Array(1 + 32 + 2 + 2);
-	v1.set(
-		Uint8Array.from(Buffer.from(digest, "hex")),
-		1,
-	);
+	v1.set(Uint8Array.from(Buffer.from(digest, "hex")), 1);
 	new DataView(v1.buffer).setUint16(33, 3, true); // feature_count
 	new DataView(v1.buffer).setUint16(35, 2, true); // schema_version
 
@@ -77,16 +74,46 @@ test("parseWorkerReply: a 72-byte v2 reply is read through the 36-byte v1 path",
 	new DataView(v2.buffer).setUint16(v1.byteLength + 32, 23, true); // core_feature_count
 	new DataView(v2.buffer).setUint16(v1.byteLength + 34, 1, true); // core_version
 
-	assert.deepEqual(parseWorkerReply(v2), parseWorkerReply(v1));
 	assert.deepEqual(parseWorkerReply(v2), {
 		status: 0,
 		digestHex: digest,
 		featureCount: 3,
 		schemaVersion: 2,
+		coreDigestHex: coreDigest,
+		coreFeatureCount: 23,
+		coreVersion: 1,
 	});
-	// The core triple is engine metadata for the ledger, not part of the SDK
-	// surface: it must not leak into the parsed reply.
-	assert.equal("coreDigestHex" in parseWorkerReply(v2), false);
+	// A v1 reply keeps working; it simply carries no core fields.
+	assert.deepEqual(parseWorkerReply(v1), {
+		status: 0,
+		digestHex: digest,
+		featureCount: 3,
+		schemaVersion: 2,
+	});
+});
+
+test("parseWorkerReply: resizing changes the full digest but not the core digest", () => {
+	// The end-to-end contract (specs/quality/signal-determinism-contract.md,
+	// mirrored by tests/engine/hash_result_test.zig): geometry is not core, so
+	// two captures of the same machine at different viewport sizes must share
+	// `coreDigestHex` while `digestHex` differs. This is the SDK-side guard for
+	// the 0.7.2 resize regression.
+	const v2 = (fullByte, coreByte) => {
+		const body = new Uint8Array(1 + 32 + 2 + 2 + 32 + 2 + 2);
+		body.fill(fullByte, 1, 33);
+		new DataView(body.buffer).setUint16(33, 76, true);
+		new DataView(body.buffer).setUint16(35, 2, true);
+		body.fill(coreByte, 37, 69);
+		new DataView(body.buffer).setUint16(69, 17, true);
+		new DataView(body.buffer).setUint16(71, 1, true);
+		return body;
+	};
+	const wide = parseWorkerReply(v2(0x11, 0x07));
+	const narrow = parseWorkerReply(v2(0x22, 0x07));
+	assert.notEqual(wide.digestHex, narrow.digestHex);
+	assert.equal(wide.coreDigestHex, narrow.coreDigestHex);
+	assert.equal(wide.coreFeatureCount, 17);
+	assert.equal(wide.coreVersion, 1);
 });
 
 test("parseWorkerReply: trailing bytes beyond a v2 reply are ignored", () => {

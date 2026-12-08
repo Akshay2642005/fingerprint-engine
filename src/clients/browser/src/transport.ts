@@ -73,19 +73,46 @@ export async function sendPackage(
 }
 
 /**
+ * Byte length of a v1 fingerprint_result payload after the status byte:
+ * `digest[32] | feature_count(u16) | schema_version(u16)`.
+ */
+const RESULT_V1_LEN = 1 + 32 + 2 + 2;
+
+/**
+ * Byte length of a v2 payload after the status byte: the v1 prefix followed by
+ * `core_digest[32] | core_feature_count(u16) | core_version(u16)`.
+ */
+const RESULT_V2_LEN = RESULT_V1_LEN + 32 + 2 + 2;
+
+/**
  * Parses the ingress-relayed worker reply frame payload:
- * `u8 status | engine result`. fingerprint_result bodies are
- * `{ digest: [32]u8, feature_count: u16, schema_version: u16 }` (DESIGN §5.1).
+ * `u8 status | engine result`. fingerprint_result bodies are the v2 result
+ * layout (DESIGN §5.1, ADR-012):
+ * `digest[32] | feature_count(u16) | schema_version(u16)
+ *  | core_digest[32] | core_feature_count(u16) | core_version(u16)`.
+ *
+ * The full `digestHex` covers every collected feature, so it changes whenever
+ * the viewport geometry does (resize, fullscreen, minimize/restore, rotation).
+ * `coreDigestHex` covers only the frozen core subset and is the stable identity
+ * key — use it to compare two captures of the same machine. v1 replies (no
+ * core fields) are still parsed; only the v1 prefix is populated.
  */
 export function parseWorkerReply(body: Uint8Array): WorkerReply | undefined {
 	if (body.byteLength < 1) return undefined;
 	const status = body[0];
 	const reply: WorkerReply = { status };
-	if (status === 0 && body.byteLength >= 1 + 32 + 2 + 2) {
+	if (status !== 0) return reply;
+	if (body.byteLength >= RESULT_V1_LEN) {
 		const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
 		reply.digestHex = toHex(body.subarray(1, 33));
 		reply.featureCount = view.getUint16(33, true);
 		reply.schemaVersion = view.getUint16(35, true);
+	}
+	if (body.byteLength >= RESULT_V2_LEN) {
+		const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+		reply.coreDigestHex = toHex(body.subarray(37, 69));
+		reply.coreFeatureCount = view.getUint16(69, true);
+		reply.coreVersion = view.getUint16(71, true);
 	}
 	return reply;
 }

@@ -471,3 +471,60 @@ bugs:
       TS compiles clean; Zig suite 456/456 green.
     resolution: |
       Fixed 2026-08-17 on fix/bug-008-016-browser-sdk. One-line fix.
+
+  - id: BUG-017
+    title: "Stable core digest never reaches SDK consumers or the AMQP debug CLI"
+    severity: high
+    status: fixed
+    found: "2026-12-08"
+    areas: [browser-sdk, scripts, docs]
+    files:
+      - src/clients/browser/src/transport.ts
+      - src/clients/browser/src/types.ts
+      - tests/clients/browser/transport.test.mjs
+      - src/scripts.zig
+      - website/src/docs/reference/api.md
+      - specs/product/SDK_API_SURFACE.md
+    symptom: |
+      Two collections from the same machine produced wildly different
+      fingerprints whenever the window was resized, maximised, minimised or
+      zoomed, so captures were "not comparable". Live reproduction against
+      docker compose + the React demo on 2026-12-08:
+
+        1920x1080 -> full dae3f8a3df273cca8aed7d79b692e7c44...
+        1280x800  -> full b10e7e864bf5f9221a16697f65a6c95d8...
+
+      The worker's 73-byte v2 reply carried an identical core digest
+      (0706d14d84e5d9eab3deeec1069a4fea7af5548dc3875149a8b8333956ddcbfc,
+      17 core features, core_version 1) in both captures, but every consumer
+      saw only the volatile full digest.
+    root_cause: |
+      Not an algorithm defect: hashCoreFingerprintBuffer already excludes
+      window geometry (ids 17-20, 24-28), devicePixelRatio (23) and other
+      volatile signals, and tests/engine/hash_result_test.zig proves the core
+      digest survives a resize. The defect was delivery. parseWorkerReply only
+      decoded the 36-byte v1 prefix (digestHex, featureCount, schemaVersion)
+      and explicitly discarded bytes 36..72; WorkerReply had no fields for
+      them; `scripts amqp get` printed only payload[1..33]; the React demo
+      printed nothing; and the docs documented WorkerReply without the core
+      triple. Consumers were therefore forced to key identity on the full
+      digest, which is specified to change on any geometry change.
+    fix: |
+      Transport now decodes the v2 tail: coreDigestHex (37..69),
+      coreFeatureCount (69..71), coreVersion (71..73), while still parsing v1
+      replies. WorkerReply gained the three additive fields with docs naming
+      coreDigestHex the identity key. `zig build scripts -- worker request`
+      prints the core digest and asserts it against the local engine; `amqp
+      get`/`amqp dlq` print the core digest, feature count and version. The SDK
+      API surface doc and the reference API doc now document both digests and
+      the resize semantics. The React demo displays core and full digest side
+      by side.
+    tests: |
+      TS: "parseWorkerReply: a v2 reply exposes the stable core digest",
+      "parseWorkerReply: resizing changes the full digest but not the core
+      digest", plus the retained trailing-bytes/forward-compat case.
+      SDK verify 31/31 green; engine suite green; live UAT re-run through
+      compose + React demo showing a stable core digest across 1920x1080 and
+      1280x800.
+    resolution: |
+      Fixed 2026-12-08 on fix/v0.7.2-core-digest, shipped in v0.7.2.
