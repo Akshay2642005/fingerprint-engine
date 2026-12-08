@@ -1,16 +1,33 @@
 # Release Plan — Fingerprint Engine
-target_version: 0.7.0
+target_version: 0.7.2
 next_target: 1.0.0
 note: |
-  v0.7.0 is the current shipped release (M8 — observability and operations).
-  The path to v1.0.0 is defined in specs/planning/ROADMAP-v1.0.0.md: the next
-  cut is v1.0.0 after hardening and platform integration.
+  v0.7.2 is the current shipped release: a patch delivering the resize-stable
+  core digest to every consumer (BUG-017). The path to v1.0.0 is defined in
+  specs/planning/ROADMAP-v1.0.0.md: the next cut is v1.0.0 after hardening and
+  platform integration.
   The browser SDK is versioned independently: `1.0.0-rc.1` is live under the
   npm `next` dist-tag, and engine tags no longer publish npm.
   M7 was re-dated 2026-10-27 to Weeks 5–6 (Oct 27 – Nov 6) after the
   superseded Zig store work was removed, and shipped early on 2026-10-27.
 
 releases:
+  v0.7.2:
+    status: released
+    date: "2026-12-08"
+    epics: []
+    summary: |
+      Patch release. The engine has always computed a resize-stable core digest
+      over the 24-feature stable subset, but `parseWorkerReply` parsed only the
+      36-byte v1 prefix, so SDK consumers, the AMQP inspector and the docs
+      surfaced only the full digest — which includes window geometry and
+      therefore changes on every resize, fullscreen toggle, minimise and zoom.
+      The v2 core triple now flows through the SDK (`coreDigestHex`,
+      `coreFeatureCount`, `coreVersion`), the scripts inspector and the docs,
+      with `coreDigestHex` documented as the identity key. Live UAT showed an
+      identical core digest across 1920×1080 and 1280×800. Engine suite
+      587/587; SDK suite 31/31. No hashing semantics changed.
+
   v0.7.0:
     status: released
     date: "2026-11-11"

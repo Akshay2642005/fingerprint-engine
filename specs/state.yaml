@@ -1,23 +1,32 @@
-active_flow: fix_ci
+active_flow: fix_bug
 active_epic_id: null
 active_story_id: null
-active_bug_id: null
+active_bug_id: BUG-017
 release:
-  target_version: null
-  last_tag: null
+  target_version: 0.7.2
+  last_tag: v0.7.1
   last_publish: null
+  next_target: 1.0.0
 epic_cycle:
   current_step: null
   next_skill: null
   completed_steps: []
 bug_cycle:
-  current_step: null
-  completed_steps: []
+  current_step: 4
+  completed_steps: [1, 2, 3]
+  next_skill: validate-fix
 git:
-  branch: m8/week10-worker-metrics
-  hash: d0c07e6
+  branch: fix/v0.7.2-core-digest
+  hash: 83ba586
+  base: develop
+testing:
+  total_tests: 587
+  unit: 560
+  integration: 27
+  sdk: 31
+  status: green
 handoff:
-  last_step_completed: "Fixed CI failure in TS SDK Tests by adding node_modules/.bin to PATH"
+  last_step_completed: "BUG-017 fixed and covered by tests; core digest now delivered end-to-end"
   open_decisions:
-    - "Verify CI passes on the new commit d0c07e6"
-  next_skill: verify-work
+    - "Live UAT proof of stable core digest across resize before release-branch"
+  next_skill: validate-fix

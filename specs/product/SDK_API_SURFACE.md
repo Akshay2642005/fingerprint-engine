@@ -152,7 +152,23 @@ interface CollectResult extends PackageResult {
   reply?: WorkerReply;     // relayed worker frame, when present
   error?: string;          // transport failure detail (sent === false)
 }
+
+interface WorkerReply {
+  status: number;              // engine Status; 0 = ok
+  digestHex?: string;          // full digest: covers geometry; NOT an identity key
+  schemaVersion?: number;
+  featureCount?: number;
+  coreDigestHex?: string;      // stable core digest: the identity key
+  coreFeatureCount?: number;   // core features that contributed (<= 24)
+  coreVersion?: number;        // core subset version
+}
 ```
+
+`coreDigestHex` is the identity key: it is stable across window resize,
+fullscreen, minimise, rotation and zoom. `digestHex` includes viewport, window
+and `devicePixelRatio` signals, so it changes on any geometry change — even on
+the same machine — and must not be used for identity. The core triple is
+present only on v2 worker replies (additive; v1 replies leave it `undefined`).
 
 ---
 
