@@ -1,7 +1,7 @@
 # Session state — Fingerprint Engine
 session:
   started_at: "2026-07-11T00:00:00Z"
-  active_flow: v0_7_1_release (v0.7.1 shipped — engine released to master)
+  active_flow: none (v0.7.2 shipped — engine released to master)
   tools_intro: true
 
 workflow_mode: solo-git
@@ -11,9 +11,18 @@ git:
   status: clean
   note: "Git Flow adopted: master is locked (branch protection, merges only
     from develop after full gate); develop is the integration branch."
-  latest_tag: v0.7.1
+  latest_tag: v0.7.2
 
 releases:
+  v0.7.2:
+    date: "2026-12-08"
+    status: released
+    summary: "Patch release delivering the resize-stable core digest to every consumer (BUG-017). The engine already computed a core digest over the 24-feature stable subset, excluding window geometry, viewport size, devicePixelRatio and orientation, but parseWorkerReply decoded only the 36-byte v1 prefix and discarded bytes 36..72, so SDK consumers, `scripts amqp get` and the docs surfaced only the full digest — which is specified to change on resize, fullscreen, minimise and zoom. Live reproduction: 1920×1080 full dae3f8a3…, 1280×800 full b10e7e86…, identical core 0706d14d… (17 core features, core_version 1). Transport now decodes coreDigestHex (37..69), coreFeatureCount (69..71) and coreVersion (71..73) while still parsing v1; WorkerReply gained the three additive fields with coreDigestHex documented as the identity key; `worker request` cross-checks the core digest against the local engine and amqp get/dlq print it; SDK API surface + website reference docs document both digests; the React demo shows both side by side. No hashing semantics changed. Engine 587/587 (560 unit, 27 integration), SDK 31/31."
+    artifacts:
+      - GitHub Release (WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker, fingerprint-ingress)
+      - npm untouched by the engine tag (SDK 1.0.0-rc.1 stays on the manual SDK Publish workflow)
+
   v0.7.1:
     date: "2026-11-13"
     status: released

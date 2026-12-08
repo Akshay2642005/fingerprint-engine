@@ -1,10 +1,10 @@
-active_flow: fix_bug
+active_flow: null
 active_epic_id: null
 active_story_id: null
-active_bug_id: BUG-017
+active_bug_id: null
 release:
-  target_version: 0.7.2
-  last_tag: v0.7.1
+  target_version: 1.0.0
+  last_tag: v0.7.2
   last_publish: null
   next_target: 1.0.0
 epic_cycle:
@@ -12,12 +12,11 @@ epic_cycle:
   next_skill: null
   completed_steps: []
 bug_cycle:
-  current_step: 4
-  completed_steps: [1, 2, 3]
-  next_skill: validate-fix
+  current_step: null
+  completed_steps: [1, 2, 3, 4, 5]
 git:
-  branch: fix/v0.7.2-core-digest
-  hash: 83ba586
+  branch: develop
+  hash: e408d93
   base: develop
 testing:
   total_tests: 587
@@ -26,7 +25,7 @@ testing:
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "BUG-017 fixed and covered by tests; core digest now delivered end-to-end"
+  last_step_completed: "v0.7.2 released: core digest delivered end-to-end (BUG-017 fixed)"
   open_decisions:
-    - "Live UAT proof of stable core digest across resize before release-branch"
-  next_skill: validate-fix
+    - "Resume the v1.0.0 hardening plan (security/audit phase) from specs/planning/ROADMAP-v1.0.0.md"
+  next_skill: survey-context
