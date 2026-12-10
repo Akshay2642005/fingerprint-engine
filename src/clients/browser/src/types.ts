@@ -84,12 +84,26 @@ export interface CollectResult extends PackageResult {
 export interface WorkerReply {
 	/** Engine status byte: 0 = ok, nonzero = engine Status enum value. */
 	status: number;
-	/** Canonical digest hex (status = 0 only). */
+	/**
+	 * Full digest hex (status = 0 only). Covers every collected feature, so it
+	 * changes with viewport geometry — do not use it as an identity key.
+	 */
 	digestHex?: string;
 	/** Schema version of the computed package (status = 0 only). */
 	schemaVersion?: number;
 	/** Feature count used by the worker (status = 0 only). */
 	featureCount?: number;
+	/**
+	 * Stable core digest hex (status = 0, v2 reply only). Covers the frozen core
+	 * subset, which excludes viewport/window geometry, so two captures of the
+	 * same machine keep the same value across resize, fullscreen, minimize and
+	 * rotation. This is the identity key.
+	 */
+	coreDigestHex?: string;
+	/** Number of core features that fed `coreDigestHex` (v2 reply only). */
+	coreFeatureCount?: number;
+	/** Version of the frozen core subset (v2 reply only). */
+	coreVersion?: number;
 }
 
 /** Result of one POST to the ingress. */

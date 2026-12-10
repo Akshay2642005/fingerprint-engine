@@ -7,7 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Browser SDK published as `@akshay2642005/fingerprint-sdk@1.0.0-rc.2`. The
+  release carries the v0.7.2 API addition: `WorkerReply` now exposes
+  `coreDigestHex`, `coreFeatureCount` and `coreVersion` from the 72-byte v2
+  result payload, so consumers can key identity on the resize-stable core
+  digest instead of the geometry-sensitive full digest. v1 replies still
+  parse unchanged.
+
+## [0.7.2] - 2026-12-08
+
+### Fixed
+
+- **The resize-stable core digest now reaches every consumer.** The engine has
+  always computed two digests: a full digest over every signal and a core digest
+  over the 24-feature stable subset, with window geometry, viewport size,
+  `devicePixelRatio` and orientation deliberately excluded from the core. Only
+  the full digest was delivered, so the same machine produced a different
+  fingerprint after any resize, fullscreen toggle, minimise or zoom, and
+  captures were not comparable. Live reproduction on 1920×1080 versus 1280×800
+  produced full digests `dae3f8a3…` and `b10e7e86…` with an identical core
+  digest `0706d14d…`. `parseWorkerReply` parsed only the 36-byte v1 prefix and
+  discarded the core triple; `WorkerReply` had no fields for it; `scripts amqp
+  get` printed only the full digest; and the SDK docs described `WorkerReply`
+  without it.
+
+### Added
+
+- `WorkerReply.coreDigestHex`, `coreFeatureCount` and `coreVersion`, parsed from
+  v2 worker replies (bytes 37–73). `coreDigestHex` is the documented identity
+  key; `digestHex` remains the full signature and is documented as unsuitable
+  for identity. v1 replies still parse, leaving the core fields `undefined`.
+- `zig build scripts -- worker request` prints the core digest and verifies it
+  against the local engine; `amqp get` and `amqp dlq` print the core digest,
+  core feature count and `core_version` alongside the full digest.
 
 ## [0.7.1] - 2026-11-13
 

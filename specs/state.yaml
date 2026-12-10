@@ -1,23 +1,31 @@
-active_flow: fix_ci
+active_flow: null
 active_epic_id: null
 active_story_id: null
 active_bug_id: null
 release:
-  target_version: null
-  last_tag: null
+  target_version: 1.0.0
+  last_tag: v0.7.2
   last_publish: null
+  next_target: 1.0.0
 epic_cycle:
   current_step: null
   next_skill: null
   completed_steps: []
 bug_cycle:
   current_step: null
-  completed_steps: []
+  completed_steps: [1, 2, 3, 4, 5]
 git:
-  branch: m8/week10-worker-metrics
-  hash: d0c07e6
+  branch: develop
+  hash: e408d93
+  base: develop
+testing:
+  total_tests: 587
+  unit: 560
+  integration: 27
+  sdk: 31
+  status: green
 handoff:
-  last_step_completed: "Fixed CI failure in TS SDK Tests by adding node_modules/.bin to PATH"
+  last_step_completed: "v0.7.2 released: core digest delivered end-to-end (BUG-017 fixed)"
   open_decisions:
-    - "Verify CI passes on the new commit d0c07e6"
-  next_skill: verify-work
+    - "Resume the v1.0.0 hardening plan (security/audit phase) from specs/planning/ROADMAP-v1.0.0.md"
+  next_skill: survey-context

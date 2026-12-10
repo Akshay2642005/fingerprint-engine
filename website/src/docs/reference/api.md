@@ -64,7 +64,7 @@ const result = await collect();
 console.log('package id:', result.packageId); // replay identity
 console.log('signals:   ', result.signalCount);
 console.log('sent:      ', result.sent);        // ingress accepted (HTTP 2xx)
-console.log('reply:     ', result.reply);       // worker digest, when relayed
+console.log('reply:     ', result.reply);       // full + core digest, when relayed
 ```
 
 `collect()` returns:
@@ -76,10 +76,37 @@ console.log('reply:     ', result.reply);       // worker digest, when relayed
 | `hex` | `string` | hex of `bytes` |
 | `signalCount` | `number` | number of signals collected |
 | `sent` | `boolean` | ingress accepted the package (HTTP 2xx) |
-| `reply` | `WorkerReply?` | worker digest, when relayed |
+| `reply` | `WorkerReply?` | worker digests, when relayed |
 
-`WorkerReply`: `{ status, digestHex?, schemaVersion?, featureCount? }` — the
-`status` byte is the engine `Status` value (0 = ok).
+`WorkerReply`: `{ status, digestHex?, schemaVersion?, featureCount?,
+coreDigestHex?, coreFeatureCount?, coreVersion? }` — the `status` byte is the
+engine `Status` value (0 = ok).
+
+#### Two digests: identity vs. signature
+
+The worker returns two SHA-256 digests. They answer different questions.
+
+| Field | Covers | Stable across |
+| ----- | ------ | ------------- |
+| `coreDigestHex` | the 24-feature core subset | resize, fullscreen, minimize, rotation, zoom |
+| `digestHex` | every collected signal | a fixed window geometry only |
+
+`coreDigestHex` is the **identity key**. Use it to decide whether two captures
+came from the same machine; it is designed to survive window geometry changes
+and is frozen by `core_version` (the subset can only change with a version
+bump).
+
+`digestHex` is the **full signature**. It includes viewport, window and
+`devicePixelRatio` signals, so it changes whenever the window is resized,
+maximised, minimised, rotated or zoomed — even on the same machine. Never key
+identity on it; use it for detecting any change to the whole signal surface.
+
+`coreFeatureCount` reports how many core features actually contributed (fewer
+than 24 when a signal is unavailable in the browser) and `coreVersion` is the
+core subset version.
+
+A v1 worker reply carries only the full digest, so `coreDigestHex` is
+`undefined` when talking to an older engine.
 
 Fraud-platform middleware:
 

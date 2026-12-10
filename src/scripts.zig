@@ -303,6 +303,32 @@ fn workerCommand(alloc: std.mem.Allocator, args: []const []const u8) !void {
         try stdout.print("features:     {d}\n", .{std.mem.readInt(u16, reply_payload[33..35], .little)});
         try stdout.print("schema:       {d}\n", .{std.mem.readInt(u16, reply_payload[35..37], .little)});
     }
+    // The v2 tail carries the stable core digest: the only value that survives
+    // a window resize, so it is what an operator should compare across runs.
+    if (reply_payload.len >= 73) {
+        const core = reply_payload[37..69];
+        const local_core = if (response.status == .ok and response.slice().len >= 68)
+            response.slice()[36..68]
+        else
+            null;
+        if (local_core) |want| {
+            if (std.mem.eql(u8, want, core)) {
+                try stdout.print("core digest:  {s} (matches local engine)\n", .{std.fmt.bytesToHex(core, .lower)});
+            } else {
+                try stdout.print("core digest MISMATCH: worker={s} local={s}\n", .{
+                    std.fmt.bytesToHex(core, .lower),
+                    std.fmt.bytesToHex(want, .lower),
+                });
+                std.process.exit(1);
+            }
+        } else {
+            try stdout.print("core digest:  {s} (local reference unavailable)\n", .{std.fmt.bytesToHex(core, .lower)});
+        }
+        try stdout.print("core features: {d}  core version: {d}\n", .{
+            std.mem.readInt(u16, reply_payload[69..71], .little),
+            std.mem.readInt(u16, reply_payload[71..73], .little),
+        });
+    }
 }
 
 /// Wraps `payload` in an FPKG request frame (signal_package, binary codec).
@@ -744,6 +770,15 @@ fn printFpkgMessage(w: anytype, body: []const u8) !void {
             std.mem.readInt(u16, payload[33..35], .little),
             std.mem.readInt(u16, payload[35..37], .little),
         });
+        // Geometry is in the full digest, so it flips on any resize; the core
+        // digest is the stable identity key and must be visible here.
+        if (payload.len >= 73) {
+            try w.print("  core digest: {s}\n", .{std.fmt.bytesToHex(payload[37..69], .lower)});
+            try w.print("  core features: {d}  core version: {d}\n", .{
+                std.mem.readInt(u16, payload[69..71], .little),
+                std.mem.readInt(u16, payload[71..73], .little),
+            });
+        }
     }
 }
 

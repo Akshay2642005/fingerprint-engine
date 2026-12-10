@@ -1,7 +1,7 @@
 # Session state — Fingerprint Engine
 session:
   started_at: "2026-07-11T00:00:00Z"
-  active_flow: v0_7_0_release (M8 shipped — v0.7.0 release)
+  active_flow: none (v0.7.2 shipped — engine released to master)
   tools_intro: true
 
 workflow_mode: solo-git
@@ -11,9 +11,36 @@ git:
   status: clean
   note: "Git Flow adopted: master is locked (branch protection, merges only
     from develop after full gate); develop is the integration branch."
-  latest_tag: v0.7.0
+  latest_tag: v0.7.2
 
 releases:
+  v0.7.2:
+    date: "2026-12-08"
+    status: released
+    summary: "Patch release delivering the resize-stable core digest to every consumer (BUG-017). The engine already computed a core digest over the 24-feature stable subset, excluding window geometry, viewport size, devicePixelRatio and orientation, but parseWorkerReply decoded only the 36-byte v1 prefix and discarded bytes 36..72, so SDK consumers, `scripts amqp get` and the docs surfaced only the full digest — which is specified to change on resize, fullscreen, minimise and zoom. Live reproduction: 1920×1080 full dae3f8a3…, 1280×800 full b10e7e86…, identical core 0706d14d… (17 core features, core_version 1). Transport now decodes coreDigestHex (37..69), coreFeatureCount (69..71) and coreVersion (71..73) while still parsing v1; WorkerReply gained the three additive fields with coreDigestHex documented as the identity key; `worker request` cross-checks the core digest against the local engine and amqp get/dlq print it; SDK API surface + website reference docs document both digests; the React demo shows both side by side. No hashing semantics changed. Engine 587/587 (560 unit, 27 integration), SDK 31/31."
+    artifacts:
+      - GitHub Release (WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker, fingerprint-ingress)
+      - npm untouched by the engine tag (SDK 1.0.0-rc.1 stays on the manual SDK Publish workflow)
+
+  v0.7.1:
+    date: "2026-11-13"
+    status: released
+    summary: "Patch release closing the M8 review findings (PR #79 → develop, PR #80 → master). R1: compose.yml 9090/9091 moved from ports: to expose: (ADR-014 §4) with compose.override.yml publishing on 127.0.0.1 for local dev. R2 readiness staleness: time-gated ~2s health tick (replacing an idle-counter gate starved by steady connections), 30s readiness TTL (--readiness-ttl-ms, default 30000 = 3× the frame deadline), drop-and-reconnect of idle-stale connections, per-slot exponential probe backoff (5s→60s cap, reset on success, ProbeBackoff struct), RefreshOptions struct (two-u64-callers rule), probe failures logged at warn, nowNs() pub. spawnWorker pins --metrics-listen=127.0.0.1:0 (fixes concurrent-run :9091 collision). Tests: 6 pool tests, e2e /readyz-drops-to-503-after-worker-death, compose YAML section-scanner, --readiness-ttl-ms parse test. Engine 587/587. npm: the engine tag does not publish the SDK (Publish to npm job lacked the version-differ guard and failed on tsc FileNotFound) — workflow fixed in PR #81 (guard added to the publish step); the tag was NOT re-moved (user decision) and SDK npm publish stays independent via the manual SDK Publish workflow."
+    artifacts:
+      - GitHub Release (WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker, fingerprint-ingress)
+      - npm untouched by the engine tag (version-differ skip; PR #81 fixed release.yml publish step)
+
+  v0.7.0:
+    date: "2026-11-11"
+    status: released
+    summary: "M8 — observability and operations: ADR-014 observability surfaces (comptime-declared atomic metrics registry, dedicated scrape thread, metrics/probe ports on separate ports, compose.yml expose-only per ADR-014 §4), request_id minted/honored at ingress and carried through signal_package_context_v2 and AMQP headers (ADR-015), broker-side DLX/DLQ topology with engine-side mandatory publish + single-reconnect recovery and publish-failure counters (ADR-016), env-only AMQP credential sourcing (ADR-017), plus full-stack compose and chaos/SLO record (specs/quality/m8-slo.md). Engine 577/577. release: PR #76 develop→master (M8 shipped via PR #75); release.yml run 42986556208 failed only on Publish to npm (missing version-differ guard — the SDK package is 1.0.0-rc.1, not 0.7.0); artifacts all published."
+    artifacts:
+      - GitHub Release (WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker:v0.7.0, fingerprint-ingress:v0.7.0)
+      - npm untouched by the engine tag (release.yml run failed only on the Publish to npm step, same missing version-differ guard fixed later in v0.7.1's PR #81)
+
   v0.6.0:
     date: "2026-10-27"
     status: released
@@ -96,9 +123,9 @@ releases:
       - npm package (@fingerprint/sdk v0.1.0)
 
 testing:
-  total_tests: 549
-  unit_tests: 525
-  integration_tests: 24
+  total_tests: 587
+  unit_tests: 560
+  integration_tests: 27
   status: all_green
   fuzz_targets: 3
   benchmarks: 12
