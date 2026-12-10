@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Browser SDK published as `@akshay2642005/fingerprint-sdk@1.0.0-rc.2`. The
+  release carries the v0.7.2 API addition: `WorkerReply` now exposes
+  `coreDigestHex`, `coreFeatureCount` and `coreVersion` from the 72-byte v2
+  result payload, so consumers can key identity on the resize-stable core
+  digest instead of the geometry-sensitive full digest. v1 replies still
+  parse unchanged.
 
 ## [0.7.2] - 2026-12-08
 
