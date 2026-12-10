@@ -5,7 +5,7 @@ active_bug_id: null
 release:
   target_version: 1.0.0
   last_tag: v0.7.2
-  last_publish: null
+  last_publish: "npm @akshay2642005/fingerprint-sdk@1.0.0-rc.2 (@next)"
   next_target: 1.0.0
 epic_cycle:
   current_step: null
@@ -16,7 +16,7 @@ bug_cycle:
   completed_steps: [1, 2, 3, 4, 5]
 git:
   branch: develop
-  hash: e408d93
+  hash: 360d4d6
   base: develop
 testing:
   total_tests: 587
@@ -25,7 +25,7 @@ testing:
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "v0.7.2 released: core digest delivered end-to-end (BUG-017 fixed)"
+  last_step_completed: "v0.7.2 released to master (PR #84); SDK 1.0.0-rc.2 published to npm @next"
   open_decisions:
     - "Resume the v1.0.0 hardening plan (security/audit phase) from specs/planning/ROADMAP-v1.0.0.md"
   next_skill: survey-context
