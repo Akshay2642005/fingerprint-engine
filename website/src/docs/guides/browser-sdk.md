@@ -19,14 +19,12 @@ worker. Everything the SDK produces and consumes is documented here.
 Install the package with your package manager:
 
 ```bash
-npm install @akshay2642005/fingerprint-sdk@next
+npm install @akshay2642005/fingerprint-sdk
 ```
 
-`@next` currently carries `1.0.0-rc.2`, the current pre-release (the engine
-is version-synced at `v1.0.0-rc.2`). The npm `latest` dist-tag still
-points at `0.4.1` until stable `1.0.0` ships, so a bare `npm install`
-would get the older stable release — pin `@next` (or an exact version,
-e.g. `@1.0.0-rc.2`) for the 1.0 surface.
+`latest` currently carries stable `1.0.0` (the engine is version-synced at
+`v1.0.0`). The `@next` dist-tag still carries the `1.0.0-rc.2` pre-release
+if you want to pin it explicitly (e.g. `@1.0.0-rc.2`).
 
 The package ships a single entry point plus a `dist/` build produced by
 `zig build clients:browser`. The build pipeline derives the `FeatureID` and
