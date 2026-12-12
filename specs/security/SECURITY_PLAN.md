@@ -62,6 +62,10 @@ link is down the event is lost, the worker reports not-ready, and one
 reconnect is attempted before the next collection (ADR-016 §§3–4). The
 worker stays stateless — the DLQ is a broker-side queue, not an in-process
 buffer, and recovery of events lost during a broker outage is platform-side.
+The `collection_event` envelope publish takes the same ADR-016 path since
+v1.0.0-rc.1 (shared `publishWithDlq`): an unroutable envelope is republished
+to the DLX exactly once and counted (`dlq`/`dlq_failed`), never silently
+dropped (e13s02).
 
 The envelope itself is still best-effort by design on the build side: a build
 failure (over the **64 KiB** cap) is logged and dropped, never truncated.
@@ -128,7 +132,10 @@ plausible-looking drift.
   flags still parse but are **deprecated**: when both a flag and the env var
   are present the env var wins (with a warning that the flag was ignored),
   any non-default flag use warns, and the flags are **removed at stable
-  1.0.0** (ADR-017 §2). `guest`/`guest` remains the development default
+  1.0.0** (ADR-017 §2). Setting exactly one of the env pair fails startup
+  (half-pair), and falling back to `guest`/`guest` logs a loud
+  development-only warning (ADR-017 §1, completed in v1.0.0-rc.1, e13s03).
+  `guest`/`guest` remains the development default
   (that is what the bundled RabbitMQ image provisions) — documented
   dev-only; production deployments supply non-guest credentials through the
   environment/secret store. The password is never written to a log, error
