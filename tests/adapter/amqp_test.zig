@@ -242,24 +242,34 @@ fn encodeBrokerFrames(buf: []u8, build: *const fn (*amqp.Encoder) void) usize {
 }
 
 const BrokerPeer = struct {
-    // AF_UNIX / SOCK_STREAM are 1 on every unix target.
     client_fd: std.posix.socket_t,
     peer_fd: std.posix.socket_t,
 
     fn init() !BrokerPeer {
         if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
-        var fds: [2]std.posix.fd_t = undefined;
-        if (std.c.socketpair(1, 1, 0, &fds) != 0) return error.SocketPairFailed;
+        // Loopback TCP pair instead of socketpair: std.c.socketpair is an
+        // extern "c" dependency that forces libc linkage on Linux, where
+        // the build deliberately stays libc-free (Darwin-only libc link).
+        const address = std.net.Address.parseIp("127.0.0.1", 0) catch unreachable;
+        var server = try address.listen(.{ .reuse_address = true });
+        defer server.deinit();
+        const port = server.listen_address.getPort();
+        const client_stream = try std.net.tcpConnectToHost(
+            std.testing.allocator,
+            "127.0.0.1",
+            port,
+        );
+        const accepted = try server.accept();
         // Bound every client read so a broken frame sequence fails the
         // test with AMQPReplyTimeout instead of hanging the suite.
         const tv = std.posix.timeval{ .sec = 2, .usec = 0 };
         _ = std.posix.setsockopt(
-            fds[0],
+            client_stream.handle,
             std.posix.SOL.SOCKET,
             std.posix.SO.RCVTIMEO,
             std.mem.asBytes(&tv),
         ) catch {};
-        return .{ .client_fd = fds[0], .peer_fd = fds[1] };
+        return .{ .client_fd = client_stream.handle, .peer_fd = accepted.stream.handle };
     }
 
     fn stream(self: BrokerPeer) std.net.Stream {
