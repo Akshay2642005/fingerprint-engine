@@ -533,7 +533,7 @@ bugs:
     title: "AMQP client fatal()s on basic.deliver arriving during the
 publisher-confirm wait"
     severity: high
-    status: open
+    status: fixed
     found: "2026-12-12"
     areas: [amqp, adapter]
     files:
@@ -566,19 +566,40 @@ publisher-confirm wait"
       action to .none, and the following deliver frame still has no
       armed consume_next.
     fix: |
-      Track consumer-registered state from consume() (set on
-      basic.consume-ok). When basic.deliver arrives while a consumer
-      is registered but consume_next is not armed, stash the delivery
-      (method args, content-header properties, and body frame bytes
-      copied into dedicated stash buffers) instead of fatal-ing, and
-      let the in-flight operation (e.g. the publish-confirm wait)
-      continue. The next consume_next() drains the stash first. The
-      fatal is kept for deliveries with no registered consumer.
+      consume() now sets consumer_registered on basic.consume-ok.
+      process_method copies a basic.deliver's argument bytes into a
+      dedicated stash buffer whenever a consumer is registered, at
+      any action state; process_header/process_body then copy the
+      properties and body frames to complete the stash, leaving the
+      in-flight action (e.g. the publish-confirm wait) untouched.
+      Raw copies are required because slices into the receive buffer
+      are overwritten by later recv calls. consume_next() drains a
+      complete stash without reading and hands the decoded delivery
+      out from the stash buffers; consume_body() returns the stashed
+      body. The fatal is kept when no consumer is registered, and
+      for a second push arriving before the stash is consumed
+      (single-slot stash; the e2e topology ACKs with prefetch 1).
+      The old armed-only consume dispatch (await_content_header /
+      await_body callbacks + pending.delivery) is removed.
       Story: e13s01.
     tests: |
-      Planned: inline frame-level simulation tests in
-      src/adapter/amqp/client.zig driving process() with encoded
-      basic.deliver/header/body frames during a publisher-confirm
-      wait and coalesced after basic.consume-ok, asserting the
-      delivery is stashed and drained by consume_next/consume_body;
-      the live-broker push-consumer e2e remains the acceptance test.
+      Socketpair broker-peer tests in tests/adapter/amqp_test.zig
+      drive the public consume/publish/consume_next API with
+      pre-written broker frames: "basic.deliver during
+      publish-confirm is stashed", "basic.deliver coalesced with
+      consume-ok is stashed", "basic.ack interleaved inside a
+      delivery is stashed", and the zero-body variant (all tagged
+      BUG-018). Pre-fix each exits 1 with "Unexpected
+      basic.deliver (no active consumer)"; post-fix 4/4 pass. The
+      live-broker push-consumer e2e remains the acceptance test on
+      a broker machine (it skips silently without one).
+    resolution: |
+      Fixed 2026-12-12 on fix/bug-018-amqp-early-deliver (e13s01):
+      consumer_registered tracking plus a one-delivery copy stash
+      drained by consume_next (src/adapter/amqp/client.zig).
+      Verified in sandbox: `zig build` passes; `zig build test`
+      failures identical to the pre-change baseline (listen EPERM:
+      the closed-port unit test and 17 integration tests) with the
+      4 new BUG-018 tests passing (574/591 vs baseline 570/587).
+      Live-broker e2e not run in the sandbox (no broker); its
+      broker-machine run is the acceptance gate for the RC cut.
