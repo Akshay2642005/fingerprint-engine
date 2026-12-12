@@ -1,8 +1,8 @@
 # Roadmap — Fingerprint Engine v1.0.0
 
-Status: **Active** (M6 shipped at v0.5.0, M7 shipped at v0.6.0; M8 in progress)
-Updated: 2026-11-04
-Supersedes: nothing — extends `specs/planning/PLAN.md` (M1–M7 complete at v0.6.0). Locked decision **D-v1-3 (own Zig store) superseded by D-v1-4 (2026-09-07)**; M7/M7.1 re-scoped accordingly.
+Status: **Active** (M6 shipped at v0.5.0, M7 shipped at v0.6.0, M8 shipped at v0.7.0; v0.7.1/v0.7.2 patch releases shipped; v1.0.0-rc.1 hardening under way)
+Updated: 2026-12-12
+Supersedes: nothing — extends `specs/planning/PLAN.md` (M1–M8 complete at v0.7.0). Locked decision **D-v1-3 (own Zig store) superseded by D-v1-4 (2026-09-07)**; M7/M7.1 re-scoped accordingly.
 Source of truth for decisions: `specs/decisions/` (ADRs) + `specs/decisions/rework/DECISIONS.md`
 
 ## Context
@@ -34,13 +34,13 @@ parity behind `CodecID`, one-command release, and a stable public API.
 A **frozen public contract** + **durable event record** + **operational maturity**
 + **documented risk model**. Not "more features."
 
-- [ ] Wire ABI (FPKG v2 / SignalPackage v2 / `CodecID`) frozen; versioning & compatibility ADR published.
-- [ ] TS SDK public API frozen; SemVer + deprecation policy; `npm@1.0.0`.
-- [ ] `FeatureID` registry (0–101) locked; **stable-core subset locked (two-digest result, `core_version`) on the wire**; capability negotiation supported (engine tolerates missing/extra signals).
-- [ ] Cross-browser golden matrix green (Chromium / Firefox / WebKit) — digest byte-stability across a major version.
-- [ ] Durable, platform-side event ledger ingesting the per-collection `collection_event` envelope (Postgres JSONB default / MongoDB); exactly-once via `package_id`; optional AES-GCM at rest.
-- [ ] Metrics + tracing + health/readiness; chaos test for an SLO.
-- [ ] Risk / entropy / similarity model documented and calibrated.
+- [x] Wire ABI (FPKG v2 / SignalPackage v2 / `CodecID`) frozen; versioning & compatibility ADR published. ([ADR-012](../decisions/0012-versioning-compatibility-adr.md), adopted 2026-09-17)
+- [ ] TS SDK public API frozen; SemVer + deprecation policy; `npm@1.0.0`. (SDK public API is frozen at the release-candidate level — `1.0.0-rc.2` on npm `@next`; the stable `npm@1.0.0` cut is the remaining step and stays unticked until then.)
+- [x] `FeatureID` registry (0–101) locked; **stable-core subset locked (two-digest result, `core_version`) on the wire**; capability negotiation supported (engine tolerates missing/extra signals). (Registry lock + stable-core subset shipped M6, `src/model/definitions.zig` / `src/model/feature.zig`; two-digest `fingerprint_result` per [ADR-013](../decisions/0013-event-envelope-ledger-adr.md))
+- [x] Cross-browser golden matrix green (Chromium / Firefox / WebKit) — digest byte-stability across a major version. ([signal determinism matrix](../quality/signal-determinism-matrix.md): CI 3×3, zero run-to-run drift; see also `specs/quality/verifications/v0.5.0.md`)
+- [x] Durable, platform-side event ledger ingesting the per-collection `collection_event` envelope (Postgres JSONB default / MongoDB); exactly-once via `package_id`; optional AES-GCM at rest. (**Engine side done**: ADR-013 ledger contract + `deploy/ledger/` (Postgres DDL / MongoDB validator, idempotent on `package_id`) shipped at v0.6.0. Platform-side ingestion is the parallel Go-repo track (D-v1-1/D-v1-4), not part of this repo.)
+- [x] Metrics + tracing + health/readiness; chaos test for an SLO. ([ADR-014](../decisions/0014-observability-surfaces.md), [ADR-015](../decisions/0015-request-id-propagation.md), [`specs/architecture/observability.md`](../architecture/observability.md); chaos/SLO record [`specs/quality/m8-slo.md`](../quality/m8-slo.md), shipped M8 at v0.7.0)
+- [x] Risk / entropy / similarity model documented and calibrated. ([`specs/product/MODEL_GOVERNANCE.md`](../product/MODEL_GOVERNANCE.md) — weights/flags governance and calibration record: calibration evidence is determinism + golden pins; no empirical recalibration dataset exists in-repo, stated plainly there)
 - [ ] `zig build test` green; release pipeline (GHCR images + npm) one-command.
 
 ## Phases
@@ -50,7 +50,7 @@ A **frozen public contract** + **durable event record** + **operational maturity
 | M6 | API & determinism contract | Freeze wire + SDK; lock registry; cross-browser golden; event schema | ✅ done (v0.5.0) |
 | M7 | Event envelope + platform ledger contract | Two-digest result + `collection_event` envelope on AMQP; platform Postgres/MongoDB ledger schema (JSONB, idempotent on `package_id`); ingress HMAC + replay window; no Zig store (D-v1-4) | ✅ done (v0.6.0) |
 | M7.1 | Identity anchoring (platform, compute-only, optional) | Platform resolves `identity_id` from stable-core digest equality + core similarity; no matching in core | Planned (fast-follow) |
-| M8 | Observability & ops | Prometheus metrics, `request_id` tracing, probes, chaos SLO; plus the carried gaps — broker-side DLQ (ADR-016) and env-only AMQP credentials (ADR-017). No `stored` items (D-v1-4) | 🚧 in progress (Weeks 9–12 → v0.7.0) |
+| M8 | Observability & ops | Prometheus metrics, `request_id` tracing, probes, chaos SLO; plus the carried gaps — broker-side DLQ (ADR-016) and env-only AMQP credentials (ADR-017). No `stored` items (D-v1-4) | ✅ done (v0.7.0) |
 | M9 | Signal breadth, quality & SDK ergonomics | Confidence/entropy, anti-tamper, new categories; SDK wrappers/script tag/consent | Planned |
 | M10 | Platform integration | Platform owns auth/api_key/tenant; ledger feeds platform matching | Planned |
 
@@ -112,6 +112,12 @@ tight.
 - `request_id` tracing correlated across ingress → worker → ledger event.
 - Health/readiness probes, graceful drain, autoscale signals.
 - Chaos test (worker death, ledger outage) asserting an SLO.
+- **Shipped at v0.7.0 (2026-11-11)**: ADR-014 (metrics/probe surfaces),
+  ADR-015 (`request_id` propagation), ADR-016 (mandatory publish + DLQ
+  republish), ADR-017 (env-only AMQP credentials), chaos/SLO record
+  (`specs/quality/m8-slo.md`). Patch follow-ups: v0.7.1 (readiness TTL
+  truthfulness, metrics-port `expose:` hygiene) and v0.7.2 (resize-stable
+  core digest delivered to every consumer, BUG-017).
 
 ### M9 — Signal breadth, quality & SDK ergonomics
 - Per-signal **confidence / entropy**; **anti-tamper** scores (easy-to-spoof signals weighted down).

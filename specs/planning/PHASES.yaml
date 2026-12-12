@@ -23,9 +23,9 @@ build_phase:
     - Hand-written TypeScript SDK (collect → package → POST; decision middleware)
     - HTTP ingress (S4 — worker pool, FPKG translation, /healthz, Dockerfile, compose, GHCR)
     - AMQP push consumer + DLQ topology (S5) and full-stack compose (S6)
-    - Testing (491 tests, 3 fuzz targets, 12 benchmarks)
+    - Testing (587 tests — 560 unit + 27 integration, plus 31 SDK tests; 3 fuzz targets, 12 benchmarks)
     - CI/CD (test, wasm-build, worker-build, docker-worker, docker-ingress, browser-matrix)
-  total_tests: 491
+  total_tests: 587
 
 verify_phase:
   status: completed
@@ -33,6 +33,16 @@ verify_phase:
   release_green: true
 
 release_phase:
+  v0.7.2:
+    status: released
+    date: "2026-12-08"
+    notes: "Patch release delivering the resize-stable core digest to every consumer (BUG-017): WorkerReply gained coreDigestHex/coreFeatureCount/coreVersion, worker request cross-checks the core digest, amqp get/dlq print it, SDK + docs document coreDigestHex as the identity key. Live UAT: identical core digest across 1920x1080 and 1280x800 (full digests differ). No hashing semantics changed. Engine 587/587; SDK 31/31. SDK 1.0.0-rc.2 published to npm @next separately (engine tags do not publish npm)."
+
+  v0.7.1:
+    status: released
+    date: "2026-11-13"
+    notes: "Patch release closing the M8 review findings (PR #79 -> develop, PR #80 -> master). R1: compose.yml metrics/probe ports 9090/9091 moved from ports: to expose: (ADR-014 section 4) with compose.override.yml publishing on 127.0.0.1 for local dev. R2 readiness staleness: time-gated health tick, 30s readiness TTL (--readiness-ttl-ms, default 30000), drop-and-reconnect of idle-stale connections, per-slot probe backoff. Engine 587/587. npm untouched by the engine tag (PR #81 added the release.yml version-differ guard after the tag's npm step failed; tag deliberately not re-moved)."
+
   v0.7.0:
     status: released
     date: "2026-11-11"
@@ -91,10 +101,11 @@ next_phase:
   status: planning
   recommended_skill: plan-work
   note: |
-    M6 (v0.5.0) and M7 (v0.6.0) are complete. M8 (observability & ops) is the
-    active milestone, scoped 2026-11-04 against a v0.7.0 cut on 2026-11-27.
-    The path to v1.0.0 (M8 → v0.7.0 → hardening → v1.0.0) is defined in
-    specs/planning/ROADMAP-v1.0.0.md. M8 is re-scoped for a store-less engine
+    M6 (v0.5.0), M7 (v0.6.0), and M8 (v0.7.0, 2026-11-11) are complete;
+    v0.7.1 (2026-11-13) and v0.7.2 (2026-12-08) patch releases have shipped.
+    Next is the v1.0.0-rc.1 hardening cut (engine-only RC; SDK stays
+    1.0.0-rc.2), then stable v1.0.0. The path to v1.0.0 is defined in
+    specs/planning/ROADMAP-v1.0.0.md. M8 was re-scoped for a store-less engine
     (D-v1-4): the original Month-3 plan's `stored`-service items are void and
     are replaced by the carried security gaps — broker-side DLQ (ADR-016) and
     env-only AMQP credentials (ADR-017) — alongside metrics (ADR-014),
