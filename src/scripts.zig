@@ -61,8 +61,9 @@ const usage =
     \\  zig build scripts -- worker request [--listen=host:port]
     \\    Send the canonical signal package fixture to a running worker
     \\    (default 127.0.0.1:8080 — point it at the container's published
-    \\    port) and print the reply: status, digest (cross-checked against
-    \\    an in-process engine call), feature count, schema version.
+    \\    port) and print the reply: status, full digest and the
+    \\    resize-stable core digest (both cross-checked against an
+    \\    in-process engine call), feature count, schema version.
     \\
     \\  zig build scripts -- amqp [--address=host:port]
     \\    Live AMQP smoke test against a broker (default 127.0.0.1:5672):
@@ -74,7 +75,7 @@ const usage =
     \\    [--timeout-ms=N]
     \\    Subscribe to live traffic: bind a throwaway queue to every result
     \\    routing key, then poll the broker and decode each message as an
-    \\    FPKG frame (message type, integrity, status, digest). Messages are
+    \\    FPKG frame (message type, integrity, status, full + core digest). Messages are
     \\    consumed as they are read; exits after --count messages or
     \\    --timeout-ms of polling.
     \\
@@ -467,8 +468,8 @@ const amqp_get_usage =
     \\Subscribe to live traffic on the fingerprint exchange. A throwaway
     \\queue is bound to every result routing key, then basic.get polls the
     \\broker; each message is decoded as an FPKG frame and printed (message
-    \\type, integrity, status, digest). Messages are consumed as they are
-    \\read. Exits after --count messages or --timeout-ms of polling.
+    \\type, integrity, status, full + core digest). Messages are consumed
+    \\as they are read. Exits after --count messages or --timeout-ms of polling.
     \\
     \\Options:
     \\  --address=host:port  broker address (default 127.0.0.1:5672)
@@ -619,8 +620,8 @@ const amqp_dlq_usage =
     \\
     \\Read messages from the dead-letter queue (fingerprint.dlq). Each
     \\message is decoded as an FPKG frame and printed (message type,
-    \\integrity, status, digest). Messages are consumed as they are read.
-    \\Exits after --count messages or --timeout-ms of polling.
+    \\integrity, status, full + core digest). Messages are consumed as they
+    \\are read. Exits after --count messages or --timeout-ms of polling.
     \\
     \\Options:
     \\  --address=host:port  broker address (default 127.0.0.1:5672)

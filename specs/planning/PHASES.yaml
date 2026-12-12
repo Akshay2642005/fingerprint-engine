@@ -115,10 +115,11 @@ next_phase:
     v0.7.1 (2026-11-13) and v0.7.2 (2026-12-08) patch releases have shipped;
     the v1.0.0-rc.1 hardening cut and the synced v1.0.0-rc.2 version cut
     shipped 2026-12-12. Next is stable v1.0.0 (engine tag v1.0.0 + SDK 1.0.0
-    to npm `latest` + removal of the deprecated credential flags; the
-    release.yml npm-build gap that failed the rc.2 tag's Publish to npm job
-    is fixed with that cut). The path to v1.0.0 is defined in
-    specs/planning/ROADMAP-v1.0.0.md. M8 was re-scoped for a store-less engine
+    to npm `latest`; the deprecated credential flags are already removed on
+    develop per ADR-017 §2 — PR #90 — and the stable cut carries that removal
+    to master; the release.yml npm-build gap that failed the rc.2 tag's
+    Publish to npm job is fixed with that cut). The path to v1.0.0 is defined
+    in specs/planning/ROADMAP-v1.0.0.md. M8 was re-scoped for a store-less engine
     (D-v1-4): the original Month-3 plan's `stored`-service items are void and
     are replaced by the carried security gaps — broker-side DLQ (ADR-016) and
     env-only AMQP credentials (ADR-017) — alongside metrics (ADR-014),

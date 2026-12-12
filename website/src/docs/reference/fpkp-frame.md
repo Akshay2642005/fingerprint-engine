@@ -98,8 +98,12 @@ the SignalPackage body schema version, at the engine boundary; see
 
 A worker reply is an FPKG frame whose payload is `u8 status | engine
 result` — the first byte is the engine `Status` (see [Status](/docs/reference/status/)).
-For a successful `hash`, that is `0` followed by the 32-byte digest, the
-`u16` feature count, and the `u16` schema version.
+For a successful `hash`, that is `0` followed by the 72-byte two-digest
+`fingerprint_result` v2 payload (ADR-013 §3): the 36-byte v1 prefix — the
+32-byte digest, the `u16` feature count, and the `u16` schema version — plus
+the appended stable-core triple (a 32-byte core digest, `u16`
+core feature count, `u16` core version). Consumers that read only the v1
+prefix keep parsing unchanged; the core triple is additive.
 
 ## Payload body (SignalPackage)
 

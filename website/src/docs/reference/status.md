@@ -64,8 +64,10 @@ The worker's reply frame is
 u8 status | engine result
 ```
 
-so the very first payload byte is the `Status` value. A successful
-`hash` reply, for example, is `0` followed by the 32-byte digest, the
-`u16` feature count, and the `u16` schema version. Downstream consumers
-(fraud platform, SDK) branch on this byte before interpreting the rest of
-the payload.
+so the very first payload byte is the `Status` value. A successful `hash`
+reply, for example, is `0` followed by the 72-byte two-digest result: the
+32-byte digest, the `u16` feature count, and the `u16` schema version (the
+unchanged v1 prefix), then the appended stable-core triple — a 32-byte core
+digest, `u16` core feature count, `u16` core version. Downstream consumers
+(fraud platform, SDK) branch on the status byte before interpreting the rest
+of the payload.

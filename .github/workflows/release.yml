@@ -280,7 +280,34 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
+      # Guard first: only install/build when the SDK version equals the tag.
+      # (Previously the build ran zig build clients:browser on a bare
+      # checkout and failed on missing tsc whenever the versions matched.)
+      - name: Resolve SDK version vs tag
+        id: guard
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./src/clients/browser/package.json').version")"
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "npm: SDK version $PKG_VERSION differs from engine tag v$VERSION — skipping (use the SDK Publish workflow)"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "npm: SDK $PKG_VERSION matches engine tag v$VERSION — building package"
+          fi
+
+      - name: Install TS SDK dependencies
+        if: steps.guard.outputs.skip == 'false'
+        run: npm install
+        working-directory: src/clients/browser
+
+      - name: Put the pinned tsc on PATH
+        if: steps.guard.outputs.skip == 'false'
+        run: |
+          echo "$GITHUB_WORKSPACE/src/clients/browser/node_modules/.bin" >> "$GITHUB_PATH"
+
       - name: Build npm package
+        if: steps.guard.outputs.skip == 'false'
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           PKG_VERSION="$(node -p "require('./src/clients/browser/package.json').version")"
@@ -291,6 +318,7 @@ jobs:
           zig build clients:browser
 
       - name: Publish to npm
+        if: steps.guard.outputs.skip == 'false'
         run: |
           PACKAGE="@akshay2642005/fingerprint-sdk"
           VERSION="${GITHUB_REF_NAME#v}"

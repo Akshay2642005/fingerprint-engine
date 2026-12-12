@@ -2,7 +2,9 @@
 
 # ADR-017 — AMQP credential sourcing (env-only, CLI deprecated)
 
-- **Status:** Adopted (2026-11-04)
+- **Status:** Adopted (2026-11-04). §2 implemented ahead of the stable cut:
+  the `--amqp-user`/`--amqp-password` flags were removed on `develop`
+  (PR #90), so broker credentials are env-only in the 1.0.0 behaviour.
 - **Source:** `src/cmd/worker/worker.zig` (`--amqp-user`, `--amqp-password`),
   `src/cmd/main.zig` (usage), `compose.yml`,
   `src/cmd/ingress/ingress.zig` (`FPKG_HMAC_SECRET` precedent)

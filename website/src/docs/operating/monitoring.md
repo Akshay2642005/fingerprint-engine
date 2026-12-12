@@ -216,9 +216,10 @@ zig build scripts -- amqp get --address=127.0.0.1:5672 --count=1
 It binds a throwaway queue to all nine `result.*` routing keys, polls the
 broker, and prints each event's frame summary (message type, codec, payload
 size, integrity verdict, and for fingerprint results: status, digest,
-feature count, schema version). Seeing an event here with `publish
-confirmed` in the worker log and `reply relayed` in the ingress log is a
-third-party confirmation that the full pipeline worked.
+feature count, schema version, and the stable-core triple — core digest,
+core feature count, core version — on v2 replies). Seeing an event here with
+`publish confirmed` in the worker log and `reply relayed` in the ingress log
+is a third-party confirmation that the full pipeline worked.
 
 ## Draining the dead-letter queue
 

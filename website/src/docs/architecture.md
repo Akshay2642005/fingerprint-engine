@@ -157,7 +157,7 @@ sequenceDiagram
     B->>I: POST SignalPackage v2 (x-fpkg-* + SHA-256 headers)
     I->>W: FPKG request frame
     W->>W: engine.process: validate, normalize, hash, entropy, risk
-    W-->>I: reply frame (u8 status + digest)
+    W-->>I: reply frame (u8 status + two digests)
     I-->>B: HTTP reply (worker digest)
     W-->>F: AMQP result event (routing key result.*)
     F-->>M: WebSocket session.blocked push
@@ -240,6 +240,14 @@ for feature in sorted(features):
 return hash.final()
 ```
 
+The `hash` operation emits **two** digests (ADR-013 §3): this full digest,
+plus a stable-core digest composed identically over only the 24 features the
+registry flags `core` (D-v1-7) — window geometry, viewport,
+`devicePixelRatio`, and orientation are excluded, so the core digest is the
+resize-stable identity key. Both travel in the 72-byte `fingerprint_result`
+v2 payload: the 36-byte v1 prefix (digest + counts) followed by the core
+triple (core digest, core feature count, `core_version`).
+
 ## Memory Management
 
 ### Zero-Allocation Paths
@@ -283,14 +291,14 @@ The core engine is single-threaded and deterministic:
 
 ### Unit Tests
 
-- 376 unit tests across `tests/{model,core,serialization,engine,io,adapter,worker,build}/`
+- 572 unit tests across `tests/{model,core,serialization,engine,io,adapter,worker,build}/`
 - Self-verifying registry (`tests/root.zig`) — `SNAP_UPDATE=1` regenerates the
   import list when it drifts
 - `zig build test -- <filter>` runs only matching unit tests
 
 ### Integration / E2E Tests
 
-- 6 integration/e2e tests in `src/integration_tests.zig` — the test binary
+- 27 integration/e2e tests in `src/integration_tests.zig` — the test binary
   contains no engine code and drives pre-built executables as subprocesses
   (`zig build test-integration`)
 - Worker e2e tests speak the FPKG wire protocol directly (loopback pipe and

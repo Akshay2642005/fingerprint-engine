@@ -35,11 +35,11 @@ privacy model.
 ## How the engine uses signals
 
 Not every signal carries equal weight. Each definition carries a `weight`
-(fed into risk scoring) and `flags` that mark special handling — for example,
-whether the signal is stable, required, or excluded from the public
-fingerprint. The matching pipeline combines the canonicalized values (not raw
-features) with these weights to compute similarity, and the platform turns
-that similarity into a decision.
+(fed into risk scoring) and `flags` that mark special handling — for
+example, whether the signal is stable, required, high-entropy, sensitive, or
+part of the stable-core subset. The matching pipeline combines the
+canonicalized values (not raw features) with these weights to compute
+similarity, and the platform turns that similarity into a decision.
 
 Hashing is deterministic: the same browser on the same engine version always
 produces the same bytes, with no randomness in the encode path. The exact
@@ -54,7 +54,17 @@ Every definition carries five fields:
 | `category` | `FeatureCategory` | One of the 21 categories below. |
 | `value_type` | `FeatureType` | `Boolean`, `Integer`, `Float`, `String`, `Bytes`, `StringArray`, `IntegerArray`, `FloatArray`, `BytesArray`. |
 | `weight` | `u8` | Relative contribution (0–100) used by similarity scoring. |
-| `flags` | `FeatureFlags` | `stable`, `required`, `high_entropy`, `sensitive`. |
+| `flags` | `FeatureFlags` | `stable`, `required`, `high_entropy`, `sensitive`, `core`. |
+
+The `core` flag (D-v1-7) is the stable-core subset membership: the 24
+features currently flagged `core` are exactly what `core_digest` hashes in
+the two-digest `fingerprint_result`. It is deliberately distinct from
+`stable` — `stable` marks low-drift signals for validation, while `core`
+marks the durable, hardware/host-determined features hashed into the
+resize-stable core digest (battery/connection/window-size features are
+`stable` yet transient, so they are excluded from the core). A comptime
+guard keeps `.core` flags and the `core_subset` list in exact agreement, and
+`core_version` (currently `1`) freezes the subset for consumers.
 
 The `FeatureID` tags are part of the ABI: they appear verbatim on the wire in
 the TLV encoding and are sorted before hashing. Renumbering a tag is a

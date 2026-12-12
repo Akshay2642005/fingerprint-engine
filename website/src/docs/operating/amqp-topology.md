@@ -45,7 +45,7 @@ wire keys can never drift from the frames the worker sends.
 | `signal_package` | `result.signal-package` | packaged/normalized body |
 | `validation_result` | `result.validation-result` | validation warnings |
 | `normalization_result` | `result.normalization-result` | normalized features and warnings |
-| `fingerprint_result` | `result.fingerprint-result` | `status` + 32-byte digest + feature count + schema version |
+| `fingerprint_result` | `result.fingerprint-result` | `status` + two-digest v2 result: 32-byte digest + feature count + schema version (v1 prefix), then the stable-core triple (32-byte core digest + core feature count + core version) |
 | `risk_result` | `result.risk-result` | risk score and flags |
 | `similarity_result` | `result.similarity-result` | 0.0–1.0 similarity score |
 | `entropy_result` | `result.entropy-result` | Shannon entropy |
@@ -151,7 +151,11 @@ zig build scripts -- amqp get [--address=host:port] [--count=N] [--timeout-ms=N]
 Binds a throwaway exclusive queue to **all** nine routing keys, then polls
 the broker with `basic.get`. Each message is decoded as an FPKG frame and
 printed: message type, codec, payload size, integrity verdict, and—for
-fingerprint results—status, digest, feature count, and schema version.
+fingerprint results—status, digest, feature count, schema version, plus the
+stable-core triple (core digest, core feature count, core version) when the
+reply is v2. The core digest is the resize-stable identity key, so the
+inspector always shows the value that survives window geometry changes
+alongside the geometry-sensitive full digest.
 Messages are consumed as read. Defaults to polling until a 10-second
 timeout; `--count=N` stops after N messages, `--timeout-ms=0` polls forever,
 and `--quiet` suppresses the AMQP client's connection chatter.

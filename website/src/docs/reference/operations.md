@@ -44,7 +44,7 @@ mapped to `invalid_request`.
 | 2 | `normalize` | SignalPackage (binary) | normalization warnings |
 | 3 | `serialize` | SignalPackage (binary) | bytes in the requested codec |
 | 4 | `deserialize` | bytes (binary) | re-encoded canonical package |
-| 5 | `hash` | SignalPackage (canonicalized) | 32-byte digest + feature count + schema version |
+| 5 | `hash` | SignalPackage (canonicalized) | 32-byte digest + feature count + schema version, then the stable-core triple (core digest + core feature count + core version) |
 | 6 | `entropy` | SignalPackage | `f64` entropy score |
 | 7 | `similarity` | dual payload `(a, b)` | `f64` score + compared count |
 | 8 | `risk` | SignalPackage | `f64` score + label + flags |
@@ -88,16 +88,26 @@ serialization rewrite); a JSON request is rejected.
 ## `hash` (5)
 
 The **canonical path**. Decodes the package, sorts features by `FeatureID`
-(`format.canonicalize`), and hashes. Result layout:
+(`format.canonicalize`), and hashes. Result layout — the two-digest
+`fingerprint_result` v2 (ADR-013 §3): the 36-byte v1 prefix is byte-identical
+for existing consumers, and the stable-core triple is appended at the tail:
 
 ```
-[32]u8 digest | u16 feature_count | u16 schema_version
+[32]u8 digest   | u16 feature_count      | u16 schema_version   ← v1 prefix (36 bytes)
+[32]u8 core_digest | u16 core_feature_count | u16 core_version ← appended (36 bytes)
 ```
 
-This is the operation that produces the canonical fingerprint digest. It is
+`core_digest` covers only the registry-flagged `core` features — the
+24-feature stable subset, which excludes window geometry, viewport size,
+`devicePixelRatio` and orientation — so a resize changes the full digest but
+keeps the core digest. `core_version` distinguishes device drift from a
+change to the subset definition.
+
+This is the operation that produces the canonical fingerprint digests. It is
 executed **only by workers** and is not exported to WASM — the browser SDK
-never computes the digest. Because features are sorted first, the digest is
-independent of collection order: same signals, same digest, on any platform.
+never computes the digest. Because features are sorted first, both digests
+are independent of collection order: same signals, same digests, on any
+platform.
 
 ## `entropy` (6)
 

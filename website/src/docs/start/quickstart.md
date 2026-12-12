@@ -84,7 +84,8 @@ When the ingress relays the worker's reply, `result.reply` carries the digest:
 
 ```ts
 if (result.reply && result.reply.status === 0) {
-  console.log('fingerprint :', result.reply.digestHex); // canonical SHA-256
+  console.log('fingerprint :', result.reply.digestHex);     // full signature
+  console.log('identity    :', result.reply.coreDigestHex); // resize-stable core digest
 }
 ```
 

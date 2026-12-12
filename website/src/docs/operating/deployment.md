@@ -119,9 +119,7 @@ source while production pulls the released artifacts.
 - `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` — the `guest/guest` pair
   is the standard RabbitMQ development default. Production deployments must
   override these and mirror them in the worker's `FPKG_AMQP_USER` /
-  `FPKG_AMQP_PASSWORD` environment variables (ADR-017). The legacy
-  `--amqp-user` / `--amqp-password` flags are deprecated — the env vars win
-  when both are set — and are removed at stable 1.0.0.
+  `FPKG_AMQP_PASSWORD` environment variables (ADR-017).
 - `FPKG_LOG_LEVEL` — `err | warn | info | debug`; the worker and ingress
   honor it when no `--log-level` flag is given.
 - `FPKG_LOG_FORMAT` — `text | json`; `json` for log aggregators.

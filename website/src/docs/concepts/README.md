@@ -43,7 +43,7 @@ to its neighbours.
 | ---- | --------------- |
 | [Fingerprinting](./fingerprinting.md) | What fingerprinting is, why it is used for fraud and bot detection, the trade-offs, and how the engine approaches them. The core philosophy: *browser collects, engine computes, platform decides.* |
 | [Determinism](./determinism.md) | Why same input → same output is the architectural invariant: golden-fixture replay tests, no clock and no randomness inside the engine, and the scaling and replay guarantees that follow. |
-| [Signals](./signals.md) | The 102 signals across 21 categories — navigator, screen, canvas, WebGL, audio, fonts, battery, media codecs, speech, input, permissions, storage, network and more — and how they are collected non-identifyingly and hashed deterministically. |
+| [Signals](../reference/signals.md) | The 102 signals across 21 categories — navigator, screen, canvas, WebGL, audio, fonts, battery, media codecs, speech, input, permissions, storage, network and more — and how they are collected non-identifyingly and hashed deterministically. |
 | [Trust & Privacy](./trust-privacy.md) | Privacy by design: what is never collected, consent and graceful degradation, and why the SDK only surfaces blocking decisions as UX gating while the application enforces them authoritatively. |
 | [Scoring](./scoring.md) | The model that turns signals into judgement: weighted per-feature similarity (0.0–1.0), Shannon entropy, and the risk assessment that combines missing features, bound violations, coverage, and entropy deficit into a score and flags. |
 
@@ -57,7 +57,7 @@ be a calm, deterministic one.**
   browser to do the deciding.
 - [Determinism](./determinism.md) explains *how* we guarantee the engine
   never betrays that trust.
-- [Signals](./signals.md) explains *what* the engine is given to work with.
+- [Signals](../reference/signals.md) explains *what* the engine is given to work with.
 - [Trust & Privacy](./trust-privacy.md) explains *where* the boundary
   between what is collected and what is computed is drawn.
 - [Scoring](./scoring.md) explains *how* the computed output becomes a
@@ -72,7 +72,7 @@ asks the SDK to begin a session:
 1. **The browser collects.** The SDK reads the 102 signals — navigator,
    screen, canvas digest, WebGL digest, fonts digest, audio digest, and the
    rest — and packages them into a versioned `SignalPackage` v2
-   ([Signals](./signals.md)).
+   ([Signals](../reference/signals.md)).
 2. **The browser stays out of the decision.** It does not compute a
    fingerprint. It POSTs the package to the ingress and waits for events
    ([Fingerprinting](./fingerprinting.md)).

@@ -51,11 +51,11 @@ stateless worker.
 
 These pages take you from zero to a running, scaled stack:
 
-- [Local quickstart](./quickstart.md) — run RabbitMQ + worker + ingress with one command and send your first package.
+- [Local quickstart](/docs/start/quickstart/) — run RabbitMQ + worker + ingress with one command and send your first package.
 - [Browser SDK](/docs/guides/browser-sdk/) — install, configure, collect, and enforce fraud decisions.
-- [Ingress setup](./ingress.md) — the HTTP gateway: flags, env vars, and the worker pool.
-- [Worker setup](./worker.md) — transports, AMQP publishing, and running multiple workers.
-- [Self-host](./self-host.md) — a full compose file with the ingress and three workers.
+- [Ingress setup](/docs/start/ingress/) — the HTTP gateway: flags, env vars, and the worker pool.
+- [Worker setup](/docs/start/worker/) — transports, AMQP publishing, and running multiple workers.
+- [Self-host](/docs/start/self-host/) — a full compose file with the ingress and three workers.
 
 ## Read the reply
 
@@ -64,14 +64,18 @@ fingerprint digest:
 
 ```ts
 if (result.reply) {
-  console.log('digest    :', result.reply.digestHex);
+  console.log('digest    :', result.reply.digestHex);      // full signature
+  console.log('core      :', result.reply.coreDigestHex);  // identity key
   console.log('schema    :', result.reply.schemaVersion);
   console.log('features  :', result.reply.featureCount);
 }
 ```
 
-The `status` byte is the engine `Status` value (0 = ok). See
-[Reference: API](../reference/api/) for the full field table.
+The `status` byte is the engine `Status` value (0 = ok). `coreDigestHex`
+covers the resize-stable 24-feature core subset and is the value to key
+identity on; `digestHex` covers every signal, so it changes when the window
+geometry does. See [Reference: API](/docs/reference/api/) for the full field
+table.
 
 ## Run the full stack locally
 

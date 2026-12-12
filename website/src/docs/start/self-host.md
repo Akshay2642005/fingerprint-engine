@@ -67,8 +67,11 @@ services:
       - "--amqp-vhost=/"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -88,8 +91,11 @@ services:
       - "--amqp-vhost=/"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -109,8 +115,11 @@ services:
       - "--amqp-vhost=/"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -168,7 +177,7 @@ this file never drifts.
 | `--listen` | `0.0.0.0:8080` | Bind inside the container. Port `8080` is unique per container. |
 | `--publish` | `amqp` | Publish each reply to RabbitMQ. |
 | `--amqp-address` | `rabbitmq:5672` | Broker resolved by service name. |
-| `FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` (environment) | `guest` / `guest` | Broker credentials — dev defaults, **override in production** (supply them from your secret store or a compose `.env`). The legacy `--amqp-user` / `--amqp-password` flags are deprecated (env wins, removal at stable 1.0.0; ADR-017). |
+| `FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` (environment) | `guest` / `guest` | Broker credentials — dev defaults, **override in production** (supply them from your secret store or a compose `.env`; ADR-017). |
 | `--amqp-vhost` | `/` | Broker virtual host. |
 
 ### Ingress (environment)

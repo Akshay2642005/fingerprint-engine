@@ -1,6 +1,6 @@
 .{
     .name = .fingerprint_engine,
-    .version = "1.0.0-rc.2",
+    .version = "1.0.0",
     .fingerprint = 0x116fd345a161f814,
     .minimum_zig_version = "0.14.1",
     .description = "A browser fingerprinting engine — zero-dependency, deterministic SHA-256 hashing, cross-platform.",
