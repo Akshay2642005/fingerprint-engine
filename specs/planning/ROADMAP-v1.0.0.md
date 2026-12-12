@@ -1,6 +1,6 @@
 # Roadmap — Fingerprint Engine v1.0.0
 
-Status: **Active** (M6 shipped at v0.5.0, M7 shipped at v0.6.0, M8 shipped at v0.7.0; v0.7.1/v0.7.2 patch releases shipped; v1.0.0-rc.1 hardening under way)
+Status: **Active** (M6 shipped at v0.5.0, M7 shipped at v0.6.0, M8 shipped at v0.7.0; v0.7.1/v0.7.2 patch releases shipped; v1.0.0-rc.1 hardening shipped 2026-12-12 and version-synced at v1.0.0-rc.2 the same day; stable 1.0.0 pending is the remaining cut)
 Updated: 2026-12-12
 Supersedes: nothing — extends `specs/planning/PLAN.md` (M1–M8 complete at v0.7.0). Locked decision **D-v1-3 (own Zig store) superseded by D-v1-4 (2026-09-07)**; M7/M7.1 re-scoped accordingly.
 Source of truth for decisions: `specs/decisions/` (ADRs) + `specs/decisions/rework/DECISIONS.md`
@@ -35,13 +35,13 @@ A **frozen public contract** + **durable event record** + **operational maturity
 + **documented risk model**. Not "more features."
 
 - [x] Wire ABI (FPKG v2 / SignalPackage v2 / `CodecID`) frozen; versioning & compatibility ADR published. ([ADR-012](../decisions/0012-versioning-compatibility-adr.md), adopted 2026-09-17)
-- [ ] TS SDK public API frozen; SemVer + deprecation policy; `npm@1.0.0`. (SDK public API is frozen at the release-candidate level — `1.0.0-rc.2` on npm `@next`; the stable `npm@1.0.0` cut is the remaining step and stays unticked until then.)
+- [ ] TS SDK public API frozen; SemVer + deprecation policy; `npm@1.0.0`. (SDK public API is frozen at the release-candidate level — `1.0.0-rc.2` on npm `@next`, with the engine version synced at the v1.0.0-rc.2 cut (2026-12-12); the stable `npm@1.0.0` cut is the remaining step and stays unticked until then. The rc.2 engine tag did not publish npm — its Publish to npm job failed at the `clients:browser` build, a known pipeline gap whose fix lands with the stable cut; npm `latest` remains 0.4.1.)
 - [x] `FeatureID` registry (0–101) locked; **stable-core subset locked (two-digest result, `core_version`) on the wire**; capability negotiation supported (engine tolerates missing/extra signals). (Registry lock + stable-core subset shipped M6, `src/model/definitions.zig` / `src/model/feature.zig`; two-digest `fingerprint_result` per [ADR-013](../decisions/0013-event-envelope-ledger-adr.md))
 - [x] Cross-browser golden matrix green (Chromium / Firefox / WebKit) — digest byte-stability across a major version. ([signal determinism matrix](../quality/signal-determinism-matrix.md): CI 3×3, zero run-to-run drift; see also `specs/quality/verifications/v0.5.0.md`)
 - [x] Durable, platform-side event ledger ingesting the per-collection `collection_event` envelope (Postgres JSONB default / MongoDB); exactly-once via `package_id`; optional AES-GCM at rest. (**Engine side done**: ADR-013 ledger contract + `deploy/ledger/` (Postgres DDL / MongoDB validator, idempotent on `package_id`) shipped at v0.6.0. Platform-side ingestion is the parallel Go-repo track (D-v1-1/D-v1-4), not part of this repo.)
 - [x] Metrics + tracing + health/readiness; chaos test for an SLO. ([ADR-014](../decisions/0014-observability-surfaces.md), [ADR-015](../decisions/0015-request-id-propagation.md), [`specs/architecture/observability.md`](../architecture/observability.md); chaos/SLO record [`specs/quality/m8-slo.md`](../quality/m8-slo.md), shipped M8 at v0.7.0)
 - [x] Risk / entropy / similarity model documented and calibrated. ([`specs/product/MODEL_GOVERNANCE.md`](../product/MODEL_GOVERNANCE.md) — weights/flags governance and calibration record: calibration evidence is determinism + golden pins; no empirical recalibration dataset exists in-repo, stated plainly there)
-- [ ] `zig build test` green; release pipeline (GHCR images + npm) one-command.
+- [ ] `zig build test` green; release pipeline (GHCR images + npm) one-command. (`zig build test` is green — 599/599 (572 unit + 27 integration), SDK 31/31 at the rc.2 cut — and the GitHub pre-release + GHCR versioned images publish from the tag; the tag-driven npm step is NOT yet one-command: the rc.2 run's Publish to npm job failed at the `clients:browser` build (missing npm-install/tsc-PATH steps vs `sdk-publish.yml`), so this criterion stays unticked until that fix lands with stable 1.0.0.)
 
 ## Phases
 

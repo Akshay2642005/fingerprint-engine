@@ -1,19 +1,42 @@
 # Release Plan — Fingerprint Engine
-target_version: 1.0.0-rc.2
+target_version: 1.0.0
 next_target: 1.0.0
 note: |
-  v1.0.0-rc.1 is the current shipped release (engine-only pre-release,
-  2026-12-12); the engine is now synced to 1.0.0-rc.2 with the SDK for the
-  synced rc.2 cut. v0.7.2 was the last stable release: a patch delivering the resize-stable
-  core digest to every consumer (BUG-017). The path to v1.0.0 is defined in
-  specs/planning/ROADMAP-v1.0.0.md: the next cut is v1.0.0 after hardening and
-  platform integration.
+  v1.0.0-rc.2 is the current shipped pre-release (2026-12-12): the engine
+  version synced to the SDK, with no functional changes since v1.0.0-rc.1.
+  v0.7.2 remains the last stable release: a patch delivering the resize-stable
+  core digest to every consumer (BUG-017). Stable 1.0.0 has NOT shipped yet;
+  it is the next cut (engine tag v1.0.0, SDK 1.0.0 to npm `latest`, removal
+  of the deprecated --amqp-user/--amqp-password flags per ADR-017). The path
+  to v1.0.0 is defined in specs/planning/ROADMAP-v1.0.0.md.
   The browser SDK is versioned independently: `1.0.0-rc.2` is live under the
-  npm `next` dist-tag, and engine tags no longer publish npm.
+  npm `next` dist-tag and `latest` is still 0.4.1. Engine tags skip the npm
+  publish when the tag and package versions differ; when they match (the
+  rc.2 cut) the tag-driven job builds the package first — and that build
+  failed on rc.2 (see the rc.2 entry below), so npm was untouched by the tag.
   M7 was re-dated 2026-10-27 to Weeks 5–6 (Oct 27 – Nov 6) after the
   superseded Zig store work was removed, and shipped early on 2026-10-27.
 
 releases:
+  v1.0.0-rc.2:
+    status: released
+    date: "2026-12-12"
+    epics:
+      - e13-v1-hardening
+    summary: |
+      Synced pre-release: engine version bumped to 1.0.0-rc.2 to match the
+      browser SDK (build.zig.zon only on develop, 7bf196f; docs recording
+      beae5aa), tagged on master via PR #87 (a8d0159). No functional changes
+      since v1.0.0-rc.1 — the develop diff rc.1..rc.2 is version/docs only.
+      Verified: GitHub pre-release + GHCR :1.0.0-rc.2 images published;
+      GHCR :latest stays on the v0.7.2 stable images. The run's Publish to
+      npm job FAILED at the `zig build clients:browser` step (tsc:
+      FileNotFound — release.yml lacks the npm-install/tsc-PATH steps that
+      sdk-publish.yml has, and the build runs before the already-published
+      check), so npm was NOT touched by the rc.2 tag: dist-tags remain
+      `next` = 1.0.0-rc.2, `latest` = 0.4.1. Fix planned with the stable
+      1.0.0 cut. Engine 599/599 (572 unit + 27 integration); SDK 31/31.
+
   v1.0.0-rc.1:
     status: released
     date: "2026-12-12"

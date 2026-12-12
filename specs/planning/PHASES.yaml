@@ -23,9 +23,9 @@ build_phase:
     - Hand-written TypeScript SDK (collect → package → POST; decision middleware)
     - HTTP ingress (S4 — worker pool, FPKG translation, /healthz, Dockerfile, compose, GHCR)
     - AMQP push consumer + DLQ topology (S5) and full-stack compose (S6)
-    - Testing (587 tests — 560 unit + 27 integration, plus 31 SDK tests; 3 fuzz targets, 12 benchmarks)
+    - Testing (599 tests — 572 unit + 27 integration, plus 31 SDK tests; 3 fuzz targets, 12 benchmarks)
     - CI/CD (test, wasm-build, worker-build, docker-worker, docker-ingress, browser-matrix)
-  total_tests: 587
+  total_tests: 599
 
 verify_phase:
   status: completed
@@ -33,6 +33,16 @@ verify_phase:
   release_green: true
 
 release_phase:
+  v1.0.0-rc.2:
+    status: released
+    date: "2026-12-12"
+    notes: "Synced pre-release: engine version bumped to 1.0.0-rc.2 to match the SDK (no functional changes since rc.1), tagged on master via PR #87. GitHub pre-release + GHCR :1.0.0-rc.2 published; GHCR :latest stays on the v0.7.2 stable images. The run's Publish to npm job FAILED at zig build clients:browser (tsc FileNotFound — release.yml lacks the npm-install/tsc-PATH steps sdk-publish.yml has; fix planned with stable 1.0.0), so the tag did not touch npm: next = 1.0.0-rc.2, latest = 0.4.1. Engine 599/599; SDK 31/31."
+
+  v1.0.0-rc.1:
+    status: released
+    date: "2026-12-12"
+    notes: "Engine-only hardening pre-release (e13s01-e13s04, PR #85 -> develop, PR #86 -> master). BUG-018 AMQP early-deliver stash fix; collection_event envelope dead-letters via the shared ADR-016 publishWithDlq path; ADR-017 completed (half-pair env credentials fail startup, loud guest-default warning, .env.example, compose interpolation; --amqp-user/--amqp-password still present but deprecated, removal at stable 1.0.0); binaries report full semver incl. prerelease; release.yml marks prerelease tags and keeps GHCR :latest on stable tags only. Engine 599/599 (572 unit + 27 integration); SDK 31/31."
+
   v0.7.2:
     status: released
     date: "2026-12-08"
@@ -102,16 +112,22 @@ next_phase:
   recommended_skill: plan-work
   note: |
     M6 (v0.5.0), M7 (v0.6.0), and M8 (v0.7.0, 2026-11-11) are complete;
-    v0.7.1 (2026-11-13) and v0.7.2 (2026-12-08) patch releases have shipped.
-    Next is the v1.0.0-rc.1 hardening cut (engine-only RC; SDK stays
-    1.0.0-rc.2), then stable v1.0.0. The path to v1.0.0 is defined in
+    v0.7.1 (2026-11-13) and v0.7.2 (2026-12-08) patch releases have shipped;
+    the v1.0.0-rc.1 hardening cut and the synced v1.0.0-rc.2 version cut
+    shipped 2026-12-12. Next is stable v1.0.0 (engine tag v1.0.0 + SDK 1.0.0
+    to npm `latest` + removal of the deprecated credential flags; the
+    release.yml npm-build gap that failed the rc.2 tag's Publish to npm job
+    is fixed with that cut). The path to v1.0.0 is defined in
     specs/planning/ROADMAP-v1.0.0.md. M8 was re-scoped for a store-less engine
     (D-v1-4): the original Month-3 plan's `stored`-service items are void and
     are replaced by the carried security gaps — broker-side DLQ (ADR-016) and
     env-only AMQP credentials (ADR-017) — alongside metrics (ADR-014),
     request_id tracing (ADR-015), probes, chaos/SLO and the model docs.
-    Correction: S5 delivered the client push-consumer and the DLX/DLQ topology;
-    what remains is the engine's own publish path — unroutable messages are
-    silently discarded (`mandatory = false`) and poison frames are acked+dropped.
+    Correction (historical, now closed): S5 delivered the client push-consumer
+    and the DLX/DLQ topology; M8/ADR-016 then gave the engine's own publish
+    path mandatory publish + DLQ republish for reply frames, and rc.1
+    (e13s02) extended the same shared `publishWithDlq` path to the
+    `collection_event` envelope — unroutable outbound frames no longer
+    silently drop.
     Server matching / workspace / AI agents remain in the Go fraud platform
     (separate repo).

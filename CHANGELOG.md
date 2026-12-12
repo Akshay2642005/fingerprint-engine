@@ -16,10 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Engine bumped to `1.0.0-rc.2`, matching
   `@akshay2642005/fingerprint-sdk@1.0.0-rc.2` already published on npm
-  `@next`. Because the package version equals the tag, the release
-  pipeline's npm step takes its already-published path and publishes
-  nothing; dist-tags are unchanged (`next` = rc.2, `latest` = 0.4.1) and
-  GHCR `:latest` remains on the last stable tag.
+  `@next`. The release run's Publish to npm job failed at the
+  `zig build clients:browser` step (`tsc: FileNotFound` — the tag-driven
+  job lacks the npm-install/tsc-PATH steps `sdk-publish.yml` has, and the
+  build runs before the already-published check), so the tag published
+  nothing to npm; dist-tags are unchanged (`next` = rc.2, `latest` = 0.4.1)
+  and GHCR `:latest` remains on the last stable tag (v0.7.2). The pipeline
+  fix is planned with the stable 1.0.0 cut.
 
 ## [1.0.0-rc.1] - 2026-12-12
 
@@ -51,8 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `${FPKG_AMQP_PASSWORD:-guest}` (e13s03). The deprecated
   `--amqp-user`/`--amqp-password` flags remain through the RC and are
   removed at stable 1.0.0.
-- Browser SDK published as `@akshay2642005/fingerprint-sdk@1.0.0-rc.2`. The
-  release carries the v0.7.2 API addition: `WorkerReply` now exposes
+- Browser SDK already published separately as
+  `@akshay2642005/fingerprint-sdk@1.0.0-rc.2` on npm `@next` (via the SDK
+  Publish workflow; this engine tag does not publish npm). The release
+  carries the v0.7.2 API addition: `WorkerReply` now exposes
   `coreDigestHex`, `coreFeatureCount` and `coreVersion` from the 72-byte v2
   result payload, so consumers can key identity on the resize-stable core
   digest instead of the geometry-sensitive full digest. v1 replies still
