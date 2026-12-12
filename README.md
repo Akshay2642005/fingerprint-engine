@@ -107,7 +107,7 @@ console.log('signals:   ', result.signalCount);
 console.log('sent:      ', result.sent);        // ingress accepted (HTTP 2xx)
 console.log('status:    ', result.status);      // HTTP status (0 = network failure)
 console.log('error:     ', result.error);       // transport failure detail, if any
-console.log('reply:     ', result.reply);       // worker digest, when relayed
+console.log('reply:     ', result.reply);       // full + core digest, when relayed
 ```
 
 To collect and serialize **without sending** (persist, relay, or inspect the
@@ -180,7 +180,6 @@ GHCR `:latest` still carries the v0.7.2 images, and npm `latest` is still
 │   ├── data/ fixtures/       # Test vectors, similarity suites, signal-package-v2 golden + manifest
 │   └── utils/                # Test helpers
 ├── specs/                    # Planning docs (decisions, design, migration)
-├── docs/                     # GitHub Pages site (index, api, architecture)
 └── .github/workflows/        # ci.yml (test + wasm-build), release.yml (tags v*)
 ```
 
@@ -201,7 +200,7 @@ flowchart TD
     SDK[Browser SDK<br/>collectors · package · transport] -->|POST SignalPackage v2<br/>x-fpkg-* + SHA-256 integrity| ING[Ingress]
     ING -->|FPKG request frame| WK[Worker<br/>engine.process]
     WK -->|reply frame| ING
-    ING -->|HTTP reply<br/>worker digest| SDK
+    ING -->|HTTP reply<br/>worker digests| SDK
     WK -->|AMQP result events| FP[Fraud platform]
     FP -->|WebSocket session.blocked| MW[SDK middleware<br/>assertAllowed · onSessionBlocked]
     MW --> UI[Application UX]
@@ -227,8 +226,8 @@ sequenceDiagram
     SDK->>ING: POST SignalPackage v2
     ING->>WK: FPKG request frame
     WK->>WK: engine.process: validate, normalize, hash, entropy, risk
-    WK-->>ING: reply frame (status + digest)
-    ING-->>SDK: HTTP reply (worker digest)
+    WK-->>ING: reply frame (status + two digests)
+    ING-->>SDK: HTTP reply (worker digests)
     WK-->>FP: AMQP result event (routing key result.*)
     FP-->>SDK: WebSocket session.blocked (optional)
 ```

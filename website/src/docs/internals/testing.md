@@ -1,6 +1,6 @@
 ---
 title: "Testing"
-description: "The layered strategy: 376+ unit tests, a self-verifying registry, golden-fixture replay, e2e, TS parity, and fuzzing that enforces determinism."
+description: "The layered strategy: 572 unit tests, a self-verifying registry, golden-fixture replay, e2e, TS parity, and fuzzing that enforces determinism."
 category: "internals"
 order: 4
 crumbs: ["internals", "testing"]
@@ -21,7 +21,7 @@ TypeScript parity suite via `node --test tests/clients/browser/`.
 
 ## Unit tests
 
-**376+ unit tests** across `tests/{model,core,serialization,engine,io,adapter,worker,build}`:
+**572 unit tests** across `tests/{model,core,serialization,engine,io,adapter,worker,build}`:
 
 | Directory | Focus |
 | --------- | ----- |
@@ -143,7 +143,7 @@ stable and leak-free.
 
 | Layer | Runs under | What it pins |
 | ----- | ---------- | ------------ |
-| Unit (376+) | `zig build test` | Algorithm correctness, isolation |
+| Unit (572) | `zig build test` | Algorithm correctness, isolation |
 | Self-verifying registry | `zig build test` | The test suite is always in sync |
 | Integration/e2e | `zig build test-integration` | Real binaries as subprocesses |
 | Worker FPKG e2e | `zig build test-integration` | Wire protocol + pinned digest |

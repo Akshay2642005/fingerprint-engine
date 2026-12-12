@@ -6,8 +6,10 @@ note: |
   version synced to the SDK, with no functional changes since v1.0.0-rc.1.
   v0.7.2 remains the last stable release: a patch delivering the resize-stable
   core digest to every consumer (BUG-017). Stable 1.0.0 has NOT shipped yet;
-  it is the next cut (engine tag v1.0.0, SDK 1.0.0 to npm `latest`, removal
-  of the deprecated --amqp-user/--amqp-password flags per ADR-017). The path
+  it is the next cut (engine tag v1.0.0, SDK 1.0.0 to npm `latest`; the
+  deprecated --amqp-user/--amqp-password flags are already removed on develop
+  per ADR-017 §2 — PR #90 — so the stable cut carries that removal to master;
+  credentials are env-only from 1.0.0 on). The path
   to v1.0.0 is defined in specs/planning/ROADMAP-v1.0.0.md.
   The browser SDK is versioned independently: `1.0.0-rc.2` is live under the
   npm `next` dist-tag and `latest` is still 0.4.1. Engine tags skip the npm

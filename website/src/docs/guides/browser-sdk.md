@@ -84,6 +84,8 @@ The returned shape is stable and documented:
 | `hex` | `string` | Hex-encoded form of `bytes`, for logging or replay. |
 | `signalCount` | `number` | Number of signals collected (at most the 102 defined). |
 | `sent` | `boolean` | Whether the ingress accepted the package (HTTP 2xx). |
+| `status` | `number?` | HTTP status from the ingress (`0` when the request never completed). |
+| `error` | `string?` | Transport detail when `sent` is false, or the reply body could not be read. |
 | `reply` | `WorkerReply?` | The worker's reply, present when the ingress relays it. |
 
 The `packageId` matters for **replay identity**: because workers are
@@ -122,40 +124,52 @@ a `WorkerReply` with the following fields:
 ```ts
 type WorkerReply = {
   status: number;            // engine Status value (0 = ok)
-  digestHex?: string;        // canonical SHA-256 fingerprint, hex-encoded
+  digestHex?: string;        // full digest — covers geometry; NOT an identity key
   schemaVersion?: number;    // SignalPackage schema version processed
   featureCount?: number;     // number of features present in the package
+  coreDigestHex?: string;    // stable core digest — the identity key (v2 replies)
+  coreFeatureCount?: number; // core features that contributed (<= 24)
+  coreVersion?: number;      // version of the frozen core subset
 };
 ```
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `status` | `number` | The engine `Status` byte; `0` means success. Non-zero values are error conditions. |
-| `digestHex` | `string?` | The canonical SHA-256 fingerprint digest as a hex string, present on success. |
+| `digestHex` | `string?` | The full SHA-256 fingerprint digest as a hex string, present on success. Covers every collected signal, including viewport/window geometry, so it changes on any resize, fullscreen toggle, minimise or zoom — never key identity on it. |
 | `schemaVersion` | `number?` | The schema version the worker accepted; useful if your collector has drifted. |
 | `featureCount` | `number?` | How many features the worker decoded from the package. |
+| `coreDigestHex` | `string?` | The resize-stable core digest (24-feature stable subset, geometry excluded). **The identity key**: use it to decide whether two captures came from the same machine. Frozen by `core_version`; absent on v1 worker replies. |
+| `coreFeatureCount` | `number?` | How many core features actually contributed (fewer than 24 when a signal is unavailable in the browser). |
+| `coreVersion` | `number?` | The version of the frozen core subset — it can only change with a version bump. |
 
 The `status` byte is the engine `Status` value. A non-zero status usually
 indicates the package was rejected upstream (for example, an unsupported
-schema version or a validation failure), and `digestHex` will be absent. In
-normal operation `status` is `0` and `digestHex` carries the server-computed
-fingerprint:
+schema version or a validation failure), and both digests will be absent. In
+normal operation `status` is `0` and the reply carries both digests:
 
 ```ts
 if (result.reply) {
   if (result.reply.status === 0) {
-    console.log('fingerprint :', result.reply.digestHex);
+    console.log('fingerprint :', result.reply.digestHex);      // full signature
+    console.log('identity    :', result.reply.coreDigestHex);  // stable core digest
     console.log('schema      :', result.reply.schemaVersion);
     console.log('features    :', result.reply.featureCount);
+    console.log('core        :', result.reply.coreFeatureCount, 'of 24 (v' + result.reply.coreVersion + ')');
   } else {
     console.warn('worker rejected package with status', result.reply.status);
   }
 }
 ```
 
-Remember: this digest is authoritative. It was computed by the worker's
-`engine.process()`, not by the browser, and it is the value that downstream
-fraud and similarity systems key on.
+Remember: both digests are authoritative — they were computed by the
+worker's `engine.process()`, not by the browser. They answer different
+questions: `coreDigestHex` covers the 24-feature stable subset (window
+geometry, viewport size, `devicePixelRatio` and orientation are excluded),
+so it survives a window resize and is the value downstream identity systems
+key on; `digestHex` covers every collected signal and is the full signature
+of the capture, which changes whenever the geometry does. Keying identity on
+the full digest makes captures of the same machine incomparable.
 
 ## Fraud-platform middleware
 
@@ -263,7 +277,8 @@ if (!result.sent) {
 if (result.reply) {
   logger.info('worker reply', {
     status: result.reply.status,
-    digest: result.reply.digestHex,          // canonical fingerprint
+    digest: result.reply.digestHex,          // full signature (geometry-sensitive)
+    core: result.reply.coreDigestHex,        // identity key (resize-stable)
     schema: result.reply.schemaVersion,
     features: result.reply.featureCount,
   });
@@ -276,9 +291,11 @@ if (result.reply) {
   fingerprint. See [Concepts](/docs/concepts/determinism/) for why this split
   is fundamental to the project's guarantees.
 - `packageId` is the 16-byte replay identity; `bytes`/`hex` are the exact
-  serialized body; `reply` carries the authoritative digest.
+  serialized body; `reply` carries the two authoritative digests.
 - `status === 0` in `WorkerReply` indicates success; a non-zero status means
   the package was rejected upstream.
+- `coreDigestHex` is the identity key (stable across window geometry
+  changes); `digestHex` is the full signature and changes on any resize.
 - `onSessionBlocked` is a push callback; `assertAllowed` is a pull gate.
   Neither is a substitute for server-side enforcement.
 - For the byte-level format of what `collect()` sends, read

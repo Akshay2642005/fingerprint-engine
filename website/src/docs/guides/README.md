@@ -31,7 +31,8 @@ stateless worker container:
 2. **Serialization** — the exact wire formats underneath: the `FNGR`
    SignalPackage v2 body the SDK produces and the `FPKG` envelope that carries
    it between the ingress and the worker. Read this when you must debug bytes,
-   implement a compatible client, or reason about replay identity.
+   implement a compatible client, or reason about replay identity. (See
+   [Serialization](../internals/serialization.md).)
 3. **Docker Compose** — how to stand up RabbitMQ, the worker, and the ingress
    together and let them discover one another by container name. This is the
    fastest route to a working end to end deployment.
@@ -51,7 +52,7 @@ runtime path of a fingerprint.
 | Guide | What you will learn |
 | ----- | ------------------- |
 | [Browser SDK](./browser-sdk.md) | Configure the TypeScript SDK, call `collect()`, and enforce fraud-platform decisions with the middleware. |
-| [Serialization](./serialization.md) | The SignalPackage v2 body, the FPKG envelope frame, and the binary vs JSON codecs — byte for byte. |
+| [Serialization](../internals/serialization.md) | The SignalPackage v2 body, the FPKG envelope frame, and the binary vs JSON codecs — byte for byte. |
 | [Docker Compose](./docker-compose.md) | Bring up RabbitMQ, the worker, and the ingress with a single `docker compose up`. |
 | [Worker CLI](./worker-cli.md) | Every flag of the `worker` executable, plus how the combined `fingerprint` binary dispatches subcommands. |
 
@@ -61,7 +62,7 @@ If you want the fastest end-to-end result, start with
 [Docker Compose](./docker-compose.md) to get the stack running, then return to
 [Browser SDK](./browser-sdk.md) to send your first package. If you are
 debugging a wire-level issue or implementing a compatible client, go straight
-to [Serialization](./serialization.md). The [Worker CLI](./worker-cli.md)
+to [Serialization](../internals/serialization.md). The [Worker CLI](./worker-cli.md)
 guide is the reference for anyone operating or tuning stateless worker
 containers.
 

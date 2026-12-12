@@ -19,7 +19,7 @@ const categories = [
   'Input', 'Browser APIs', 'CSS', 'Crypto', 'GPU', 'Performance', 'OS', 'Metadata',
 ]
 
-const installCmd = `npm install @akshay2642005/fingerprint-sdk`
+const installCmd = `npm install @akshay2642005/fingerprint-sdk@next`
 
 const tsSnippet = `import { configure, collect } from '@akshay2642005/fingerprint-sdk';
 
@@ -29,7 +29,7 @@ const r = await collect();
 console.log('package :', r.packageId);    // 16-byte replay id
 console.log('signals :', r.signalCount);  // 102 collected
 console.log('sent    :', r.sent);         // ingress accepted
-console.log('reply   :', r.reply);        // worker digest`
+console.log('reply   :', r.reply);        // full + core digests`
 ---
 
 <Base title="Fingerprint Engine" canonicalPath="/" navKey="home">
@@ -43,7 +43,7 @@ console.log('reply   :', r.reply);        // worker digest`
         </svg>
         <span>Fingerprint Engine</span>
       </div>
-      <p class="eyebrow">Fingerprint Engine · v0.4.1 · zig</p>
+      <p class="eyebrow">Fingerprint Engine · v1.0.0-rc.2 · zig</p>
       <h1>Deterministic, distributed browser fingerprinting in Zig.</h1>
       <p class="lede">
         Collect 102 browser signals, package them into a versioned SignalPackage,
