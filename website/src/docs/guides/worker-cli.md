@@ -112,12 +112,10 @@ Broker credentials are **not** flags. Supply them through the environment
 | `FPKG_AMQP_USER` | The AMQP username. Set both or neither: a half-pair fails worker startup. |
 | `FPKG_AMQP_PASSWORD` | The AMQP password. Unset both, and both default to the `guest`/`guest` development pair (with a loud startup warning) — override them in production. |
 
-The legacy `--amqp-user` / `--amqp-password` flags are deprecated: if both
-a flag and the env var are set, the env var wins, and non-default flag
-values log a warning; the flags are **removed at stable 1.0.0**. Flags appear in
-process listings (`ps`), shell history, and `docker inspect`; env vars
-injected from a secret store do not. Rotating credentials means updating
-the env and restarting the worker.
+That separation matters: flags appear in process listings (`ps`), shell
+history, and `docker inspect`; env vars injected from a secret store do
+not. Rotating credentials means updating the env and restarting the
+worker.
 
 ### Metrics and readiness listener
 
@@ -220,8 +218,7 @@ engine in isolation without a broker, use the loopback transport and
   selects the TCP bind address.
 - `--publish` is `none` or `amqp`; the `--amqp-address`/`--amqp-vhost`
   flags configure the broker, and credentials come from
-  `FPKG_AMQP_USER`/`FPKG_AMQP_PASSWORD` (the credential flags are deprecated,
-  removed at stable 1.0.0).
+  `FPKG_AMQP_USER`/`FPKG_AMQP_PASSWORD`.
 - `--metrics-listen` (default `:9091`) serves `/metrics` and `/readyz` on a
   separate, network-internal port.
 - `signal_package → hash` is the canonical inbound path; every reply is

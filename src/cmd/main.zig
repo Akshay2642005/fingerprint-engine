@@ -35,8 +35,7 @@ const usage =
     \\  fingerprint worker start --transport=loopback|tcp [--listen=host:port]
     \\                           [--publish=amqp|none]
     \\                           [--idle-timeout-ms=ms]
-    \\                           [--amqp-address=host:port] [--amqp-user=user]
-    \\                           [--amqp-password=pass] [--amqp-vhost=vhost]
+    \\                           [--amqp-address=host:port] [--amqp-vhost=vhost]
     \\  fingerprint ingress start --listen=host:port --worker=host:port
     \\                            [--worker=host:port ...] [--max-body=bytes]
     \\  fingerprint worker version
