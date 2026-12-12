@@ -1,11 +1,19 @@
 # Fingerprint Engine — Plan
 
-Current: **v0.7.2 shipped** (2026-12-08) — patch delivering the resize-stable
-core digest to every consumer (BUG-017): `WorkerReply` now surfaces
+Current: **v1.0.0-rc.2 shipped** (2026-12-12) — the current pre-release:
+the engine version synced to the SDK with no functional changes since
+**v1.0.0-rc.1** (also 2026-12-12; hardening cut: BUG-018 AMQP early-deliver
+fix, envelope dead-lettering, ADR-017 credential completion, full-semver
+version reporting, release pre-release guards; plan:
+`specs/planning/v1.0.0-rc.1.md`). The rc.2 tag did not publish npm (its
+Publish to npm job failed at the `clients:browser` build; fix planned with
+stable): npm `next` = `1.0.0-rc.2`, `latest` = `0.4.1`, and GHCR `:latest`
+still carries the **v0.7.2** stable images — **v0.7.2 shipped** (2026-12-08)
+remains the last stable, delivering the resize-stable core digest to every
+consumer (BUG-017): `WorkerReply` surfaces
 `coreDigestHex`/`coreFeatureCount`/`coreVersion` from the 72-byte v2 result,
-with the SDK published as `1.0.0-rc.2` on npm `@next` (engine tags do not
-publish npm). **v1.0.0-rc.1 hardening is in progress** (engine-only RC;
-plan: `specs/planning/v1.0.0-rc.1.md`). Follows **v0.7.1** (2026-11-13,
+with the SDK published as `1.0.0-rc.2` on npm `@next`. Stable **1.0.0 has
+not shipped yet** and is the next cut. Follows **v0.7.1** (2026-11-13,
 readiness truthfulness + metrics-port hygiene), **v0.7.0** (2026-11-11, M8
 "Observability & ops": ADR-014/015/016/017), **v0.6.0** (2026-10-27, M7
 "Event envelope + platform ledger contract"), and **v0.5.0** (2026-10-21, M6

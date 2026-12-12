@@ -3,9 +3,9 @@ active_epic_id: null
 active_story_id: null
 active_bug_id: null
 release:
-  target_version: 1.0.0-rc.2
-  last_tag: v1.0.0-rc.1
-  last_publish: "npm @akshay2642005/fingerprint-sdk@1.0.0-rc.2 (@next)"
+  target_version: 1.0.0
+  last_tag: v1.0.0-rc.2
+  last_publish: "npm @akshay2642005/fingerprint-sdk@1.0.0-rc.2 (@next) — published separately via the SDK Publish workflow, NOT by the rc.2 engine tag (its Publish to npm job failed at the clients:browser build; see SESSION.yaml)"
   next_target: 1.0.0
 epic_cycle:
   current_step: null
@@ -15,8 +15,8 @@ bug_cycle:
   current_step: null
   completed_steps: [1, 2, 3, 4, 5]
 git:
-  branch: develop
-  hash: e9f3e03
+  branch: docs/sync-rc2
+  hash: beae5aa
   base: develop
 testing:
   total_tests: 599
@@ -25,8 +25,8 @@ testing:
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "v1.0.0-rc.1 released to master (PR #85/#86, tag v1.0.0-rc.1, prerelease artifacts verified); engine synced to 1.0.0-rc.2 with the SDK for the synced rc.2 cut"
+  last_step_completed: "v1.0.0-rc.2 released to master (PR #87, tag v1.0.0-rc.2 on a8d0159, version-synced with the SDK, no functional changes since rc.1); post-rc.2 docs sync in progress on docs/sync-rc2"
   open_decisions:
-    - "Release synced v1.0.0-rc.2 (user decision): tag version equals SDK package version, so the npm step takes the already-published skip path"
-    - "After rc.2: docs sync pass reconciling README/website/specs bookkeeping against specs/ and the merged rc.2 reality"
+    - "Stable 1.0.0 is the next cut: engine tag v1.0.0, SDK 1.0.0 to npm latest, and removal of the deprecated --amqp-user/--amqp-password flags (ADR-017 §2)"
+    - "Known pipeline gap: the rc.2 tag's Publish to npm job failed at zig build clients:browser (tsc FileNotFound — release.yml lacks the npm-install/tsc-PATH steps sdk-publish.yml has); fix planned with the stable 1.0.0 cut. npm was untouched by the rc.2 tag: next = 1.0.0-rc.2, latest = 0.4.1"
   next_skill: kickoff-branch

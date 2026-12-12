@@ -16,8 +16,14 @@ split matters in [Concepts](../concepts/), but first—let's collect a package.
 The browser SDK is a single, small, dependency-free ESM package:
 
 ```bash
-npm install @akshay2642005/fingerprint-sdk
+npm install @akshay2642005/fingerprint-sdk@next
 ```
+
+`@next` currently carries `1.0.0-rc.2`, the current pre-release (the engine
+is version-synced at `v1.0.0-rc.2`). The npm `latest` dist-tag still
+points at `0.4.1` until stable `1.0.0` ships, so a bare `npm install`
+would get the older stable release — pin `@next` (or an exact version)
+for the 1.0 surface.
 
 The engine, worker, and ingress are written in Zig 0.14.1 and shipped as
 Docker containers. There is no native SDK and no C ABI.

@@ -1,7 +1,7 @@
 # Session state — Fingerprint Engine
 session:
   started_at: "2026-07-11T00:00:00Z"
-  active_flow: v1.0.0-rc.2 sync (v1.0.0-rc.1 shipped to master via PR #86)
+  active_flow: post-rc.2 docs sync (v1.0.0-rc.2 shipped to master via PR #87; stable 1.0.0 next)
   tools_intro: true
 
 workflow_mode: solo-git
@@ -11,9 +11,19 @@ git:
   status: clean
   note: "Git Flow adopted: master is locked (branch protection, merges only
     from develop after full gate); develop is the integration branch."
-  latest_tag: v1.0.0-rc.1
+  latest_tag: v1.0.0-rc.2
 
 releases:
+  v1.0.0-rc.2:
+    date: "2026-12-12"
+    status: released
+    summary: "Synced pre-release: engine bumped to 1.0.0-rc.2 to match the browser SDK (build.zig.zon only, 7bf196f on develop; docs recording beae5aa), tagged on master merge PR #87 (a8d0159). No functional changes since v1.0.0-rc.1 — the rc.1..rc.2 develop diff is version/docs only (CHANGELOG, build.zig.zon, RELEASES/SESSION/state, rc.1 plan status). GitHub pre-release and GHCR :1.0.0-rc.2 images published; GHCR :latest stays on the v0.7.2 stable images (release.yml pushes :latest only on stable tags). The run's Publish to npm job FAILED at the `zig build clients:browser` step (tsc: FileNotFound — the tag-driven job in release.yml lacks the npm-install/tsc-PATH steps sdk-publish.yml has, and the build step runs before the already-published check in the publish step, so it never reached the skip path). npm was therefore NOT touched by the rc.2 tag: dist-tags remain next = 1.0.0-rc.2 (published earlier via the SDK Publish workflow), latest = 0.4.1. Fix planned with the stable 1.0.0 cut. Engine 599/599 (572 unit + 27 integration); SDK 31/31. Stable 1.0.0 has not shipped yet; v0.7.2 remains the last stable."
+    artifacts:
+      - GitHub Release (prerelease; WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker:1.0.0-rc.2, fingerprint-ingress:1.0.0-rc.2; :latest untouched, still the v0.7.2 stable images)
+      - master a8d0159 (release PR #87 develop→master; tag v1.0.0-rc.2 reachable from master)
+      - "npm NOT touched by the rc.2 tag: Publish to npm job failed at the clients:browser build (tsc FileNotFound); next stays 1.0.0-rc.2, latest stays 0.4.1; pipeline fix planned with stable 1.0.0"
+
   v1.0.0-rc.1:
     date: "2026-12-12"
     status: released
@@ -195,8 +205,8 @@ modules:
 
 ci_cd:
   ci: green (test, wasm-build, worker-build, docker-worker)
-  release: green (creates GitHub Release with WASM artifact, pushes GHCR image)
-  npm_publish: automated via OIDC trusted publisher (release pipeline)
+  release: GitHub Release + GHCR versioned images green on the rc.2 tag; Publish to npm job failed at the clients:browser build (tsc FileNotFound — missing npm-install/tsc-PATH steps vs sdk-publish.yml; fix planned with stable 1.0.0)
+  npm_publish: automated via OIDC trusted publisher (SDK Publish workflow for SDK-versioned publishes; release.yml tag job skips on version-differ, builds-then-publishes on version match)
 
 handoff:
   next_skill: "plan-work"

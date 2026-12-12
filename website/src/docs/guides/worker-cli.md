@@ -109,8 +109,8 @@ Broker credentials are **not** flags. Supply them through the environment
 
 | Variable | Meaning |
 | -------- | ------- |
-| `FPKG_AMQP_USER` | The AMQP username. |
-| `FPKG_AMQP_PASSWORD` | The AMQP password. Unset, both default to the `guest`/`guest` development pair — override them in production. |
+| `FPKG_AMQP_USER` | The AMQP username. Set both or neither: a half-pair fails worker startup. |
+| `FPKG_AMQP_PASSWORD` | The AMQP password. Unset both, and both default to the `guest`/`guest` development pair (with a loud startup warning) — override them in production. |
 
 The legacy `--amqp-user` / `--amqp-password` flags are deprecated: if both
 a flag and the env var are set, the env var wins, and non-default flag
@@ -143,9 +143,13 @@ worker version
 worker help
 ```
 
-- `worker version` prints the build and engine version. This is useful for
-  confirming which engine semantics a container ships and for correlating a
-  container image with a documented schema version.
+- `worker version` prints the full product version with the binary name
+  prefix — e.g. `worker version 1.0.0-rc.2` on the current pre-release
+  build (the version comes from `build.zig.zon`, including any prerelease
+  suffix; the combined binary prints `fingerprint version 1.0.0-rc.2`
+  the same way). This is useful for confirming which engine semantics a
+  container ships and for correlating a container image with a documented
+  schema version.
 - `worker help` prints the full usage block above. Run it before wiring any
   non-default flags to confirm the exact flag names supported by the build you
   are running.
