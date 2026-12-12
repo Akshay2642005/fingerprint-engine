@@ -10,7 +10,8 @@
 //!
 //! - Single channel only (channel 1).
 //! - Batched publishing with fixed buffers.
-//! - Limited consumer capabilities (polling `basic.get` only).
+//! - Polling `basic.get`, plus a single push consumer (`consume` /
+//!   `consume_next`) whose early deliveries are stashed (BUG-018).
 //! - Publisher confirms are always enabled (`confirm_select` at connect).
 //! - Reply deadlines are enforced with `SO_RCVTIMEO`; protocol violations and
 //!   broker misbehavior terminate the process via `fatal()` (a worker crash
@@ -62,10 +63,15 @@ pub const Client = struct {
         self: *Client,
         body: []const u8,
     ) Decoder.Error!void;
-    pub const ConsumerBodyCallback = *const fn (
-        self: *Client,
-        body: []const u8,
-    ) Decoder.Error!void;
+
+    const StashedDelivery = struct {
+        args_len: usize = 0,
+        props_len: usize = 0,
+        property_flags: u16 = 0,
+        /// Header-announced body size while awaiting the body frame;
+        /// copied byte count once the stash is complete.
+        body_len: usize = 0,
+    };
 
     stream: ?std.net.Stream = null,
     reply_timeout_ms: u32,
@@ -107,13 +113,7 @@ pub const Client = struct {
         nack: Callback,
         qos: Callback,
         consume: Callback,
-        consume_body_pending: struct {
-            body_size: u64,
-        },
-        consume_body: struct {
-            body_size: u64,
-            callback: ConsumerBodyCallback,
-        },
+        consume_body_pending,
         publish_enqueue: struct {
             count: u32 = 0,
         },
@@ -174,8 +174,6 @@ pub const Client = struct {
         none,
         get_message: ?GetMessagePropertiesResult,
         message_body: []const u8,
-        delivery: ConsumerDelivery,
-        delivery_body: []const u8,
     } = .none,
 
     /// Body consumed by `get_message`'s receive loop when the broker
@@ -183,6 +181,32 @@ pub const Client = struct {
     /// awaiter could not be armed in time). Borrows the receive buffer and is
     /// valid until the next `recv`; `get_message_body` hands it back as-is.
     body_pending: ?[]const u8 = null,
+
+    /// story: e13s01 (BUG-018) True once basic.consume-ok confirms a push
+    /// consumer on this channel. A basic.deliver before this is a protocol
+    /// violation; after it, a push arriving at any time is legitimate.
+    consumer_registered: bool = false,
+
+    /// story: e13s01 (BUG-018) One broker push assembled copy-by-copy
+    /// from its method/header/body frames. The broker may push on this
+    /// channel while another operation (e.g. the publisher-confirm wait
+    /// in publish_send) owns `action`, so assembly is driven purely by
+    /// frame arrival, independent of the in-flight action. Raw frame
+    /// bytes are copied into the stash buffers below because slices
+    /// into the receive buffer would be overwritten by the next recv.
+    /// `handed_out` means consume_next returned the delivery and the
+    /// caller still owes consume_body() for the stashed bytes.
+    delivery_stash: union(enum) {
+        none,
+        awaiting_header: StashedDelivery,
+        awaiting_body: StashedDelivery,
+        complete: StashedDelivery,
+        handed_out: StashedDelivery,
+    } = .none,
+
+    stash_args_buffer: []u8,
+    stash_props_buffer: []u8,
+    stash_body_buffer: []u8,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -219,11 +243,24 @@ pub const Client = struct {
         var publish_confirms: Confirms = try Confirms.init(allocator, options.message_count_max);
         errdefer publish_confirms.deinit(allocator);
 
+        // One frame-sized buffer per stashed-delivery segment; each
+        // segment arrives as a single frame that already fits the
+        // receive buffer of the same size.
+        const stash_args_buffer = try allocator.alloc(u8, frame_size);
+        errdefer allocator.free(stash_args_buffer);
+        const stash_props_buffer = try allocator.alloc(u8, frame_size);
+        errdefer allocator.free(stash_props_buffer);
+        const stash_body_buffer = try allocator.alloc(u8, frame_size);
+        errdefer allocator.free(stash_body_buffer);
+
         return .{
             .receive_buffer = ReceiveBuffer.init(receive_buffer),
             .send_buffer = SendBuffer.init(send_buffer),
             .reply_timeout_ms = options.reply_timeout_ms,
             .publish_confirms = publish_confirms,
+            .stash_args_buffer = stash_args_buffer,
+            .stash_props_buffer = stash_props_buffer,
+            .stash_body_buffer = stash_body_buffer,
         };
     }
 
@@ -238,6 +275,9 @@ pub const Client = struct {
         self.publish_confirms.deinit(allocator);
         allocator.free(self.send_buffer.buffer);
         allocator.free(self.receive_buffer.buffer);
+        allocator.free(self.stash_args_buffer);
+        allocator.free(self.stash_props_buffer);
+        allocator.free(self.stash_body_buffer);
     }
 
     /// Aborts an in-flight operation before releasing the client. Network
@@ -810,19 +850,25 @@ pub const Client = struct {
             .arguments = options.arguments,
         } };
         method.encode(.current, self.send_buffer.encoder());
-        self.awaiter = .{ .send_and_await_reply = .{
-            .channel = .current,
-            .state = .sending,
-            .callback = &struct {
-                fn dispatch(context: *Client, reply: spec.ClientMethod) Decoder.Error!void {
-                    assert(reply == .basic_consume_ok);
-                    assert(context.action == .consume);
-                    const consume_callback = context.action.consume;
-                    context.action = .none;
-                    consume_callback(context);
-                }
-            }.dispatch,
-        } };
+        self.awaiter = .{
+            .send_and_await_reply = .{
+                .channel = .current,
+                .state = .sending,
+                .callback = &struct {
+                    fn dispatch(context: *Client, reply: spec.ClientMethod) Decoder.Error!void {
+                        assert(reply == .basic_consume_ok);
+                        assert(context.action == .consume);
+                        const consume_callback = context.action.consume;
+                        context.action = .none;
+                        // story: e13s01 (BUG-018) From here on the broker may
+                        // legally push basic.deliver on this channel at any
+                        // time, including mid-publish.
+                        context.consumer_registered = true;
+                        consume_callback(context);
+                    }
+                }.dispatch,
+            },
+        };
         try self.send();
         while (self.action == .consume) try self.recv();
     }
@@ -830,114 +876,67 @@ pub const Client = struct {
     /// Waits for the next broker delivery. Returns the delivery properties
     /// (consumer tag, delivery tag, exchange, routing key, properties). The
     /// caller must then call `consume_body()` to retrieve the body bytes.
-    /// The body pointer borrows the receive buffer and is valid until the
-    /// next call to `consume_next()`.
+    /// story: e13s01 (BUG-018) A delivery pushed while another operation
+    /// was in flight is drained from the stash without reading. Returned
+    /// slices borrow the stash buffers and stay valid until the next
+    /// delivery is stashed or handed out.
     pub fn consume_next(self: *Client) !ConsumerDelivery {
         assert(self.action == .none or self.action == .consume_body_pending);
-        assert(self.pending == .none);
+        assert(self.delivery_stash != .handed_out);
 
-        if (self.action == .consume_body_pending) {
-            // Body already stashed from a coalesced recv; skip to body.
-            const body_size = self.action.consume_body_pending.body_size;
-            self.action = .{ .consume_body = .{
-                .body_size = body_size,
-                .callback = on_consumer_body,
-            } };
-            self.awaiter = .{ .await_body = .{
-                .channel = .current,
-                .callback = &struct {
-                    fn dispatch(
-                        ctx: *Client,
-                        body: []const u8,
-                    ) Decoder.Error!void {
-                        assert(ctx.action == .consume_body);
-                        assert(ctx.action.consume_body.body_size == body.len);
-                        const callback = ctx.action.consume_body.callback;
-                        ctx.action = .none;
-                        try callback(ctx, body);
-                    }
-                }.dispatch,
-            } };
-            while (self.action == .consume_body) try self.recv();
-            return self.pending.delivery;
+        // story: e13s01 (BUG-018) A delivery pushed while another
+        // operation owned the channel is already stashed (or still
+        // assembling) — drain it here instead of waiting for a fresh
+        // push. Assembly is frame-driven (see delivery_stash), so this
+        // loop only has to keep receiving until the stash completes;
+        // it makes no assumption about which action was in flight when
+        // the push started.
+        if (self.delivery_stash != .complete) {
+            self.action = .consume_body_pending;
+            while (self.delivery_stash != .complete) try self.recv();
+            self.action = .none;
         }
 
-        // Wait for basic.deliver from the broker. The awaiter is NOT armed
-        // here — process_method handles basic.deliver by storing metadata
-        // into pending.delivery and then arming await_content_header.
-        self.action = .{ .consume_body_pending = .{ .body_size = 0 } };
-
-        while (self.action == .consume_body_pending) try self.recv();
-
-        return self.pending.delivery;
+        const stash = self.delivery_stash.complete;
+        self.delivery_stash = .{ .handed_out = stash };
+        return try self.decodeStashedDelivery(stash);
     }
 
-    fn consume_deliver_dispatch(
-        context: *Client,
-        delivery_tag: u64,
-        message_count: u32,
-        header: Decoder.Header,
-    ) Decoder.Error!void {
-        _ = message_count;
-        assert(context.action == .consume_body_pending);
-        assert(header.body_size <= context.receive_buffer.buffer.len);
-
+    fn decodeStashedDelivery(
+        self: *Client,
+        stash: StashedDelivery,
+    ) Decoder.Error!ConsumerDelivery {
+        var args = Decoder.init(self.stash_args_buffer[0..stash.args_len]);
+        const consumer_tag = try args.read_short_string();
+        const delivery_tag = try args.read_int(u64);
+        const bits: stdx.BitSetType(8) = .{ .bits = try args.read_int(u8) };
+        const exchange = try args.read_short_string();
+        const routing_key = try args.read_short_string();
+        assert(args.empty());
         const properties = try Decoder.BasicProperties.decode(
-            header.property_flags,
-            header.properties,
+            stash.property_flags,
+            self.stash_props_buffer[0..stash.props_len],
         );
-        // Update the pending delivery with the decoded properties.
-        context.pending = .{ .delivery = .{
-            .consumer_tag = context.pending.delivery.consumer_tag,
+        return .{
+            .consumer_tag = consumer_tag,
             .delivery_tag = delivery_tag,
-            .redelivered = context.pending.delivery.redelivered,
-            .exchange = context.pending.delivery.exchange,
-            .routing_key = context.pending.delivery.routing_key,
+            .redelivered = bits.is_set(0),
+            .exchange = exchange,
+            .routing_key = routing_key,
             .properties = properties,
-        } };
-
-        const has_body = header.body_size > 0;
-        context.action = if (has_body) .{
-            .consume_body = .{
-                .body_size = header.body_size,
-                .callback = on_consumer_body,
-            },
-        } else .none;
-
-        if (has_body) {
-            context.awaiter = .{ .await_body = .{
-                .channel = .current,
-                .callback = &struct {
-                    fn dispatch(
-                        ctx: *Client,
-                        body: []const u8,
-                    ) Decoder.Error!void {
-                        assert(ctx.action == .consume_body);
-                        assert(ctx.action.consume_body.body_size == body.len);
-                        const callback = ctx.action.consume_body.callback;
-                        ctx.action = .none;
-                        try callback(ctx, body);
-                    }
-                }.dispatch,
-            } };
-        }
-    }
-
-    fn on_consumer_body(context: *Client, body: []const u8) Decoder.Error!void {
-        assert(context.action == .none);
-        context.pending = .{ .delivery_body = body };
+        };
     }
 
     /// Returns the body of the current delivery (from `consume_next()`).
-    /// The returned slice borrows the receive buffer and is valid until the
-    /// next call to `consume_next()`.
+    /// The returned slice borrows the stash buffer and is valid until the
+    /// next delivery is stashed.
     pub fn consume_body(self: *Client) ![]const u8 {
-        const body = switch (self.pending) {
-            .delivery_body => |body| body,
+        const stash = switch (self.delivery_stash) {
+            .handed_out => |stash| stash,
             else => unreachable,
         };
-        self.pending = .none;
-        return body;
+        self.delivery_stash = .none;
+        return self.stash_body_buffer[0..stash.body_len];
     }
 
     /// Acknowledges a consumer delivery. Separate from publisher-confirm acks.
@@ -994,6 +993,8 @@ pub const Client = struct {
         self.receive_buffer.state = .idle;
         self.pending = .none;
         self.body_pending = null;
+        self.consumer_registered = false;
+        self.delivery_stash = .none;
         self.publish_confirms.reset();
     }
 
@@ -1117,6 +1118,10 @@ pub const Client = struct {
         decoder: *Decoder,
     ) Decoder.Error!void {
         assert(frame_header.type == .method);
+        // story: e13s01 (BUG-018) Remember where this method's argument
+        // bytes start so a basic.deliver can be copied into the stash
+        // verbatim, before any later recv overwrites the receive buffer.
+        const args_start = decoder.index;
         const client_method = try spec.ClientMethod.decode(method_header, decoder);
         switch (client_method) {
             inline .connection_close, .channel_close => |close_reason, tag| {
@@ -1172,32 +1177,36 @@ pub const Client = struct {
                 .{ @tagName(client_method), frame_header.channel },
             ),
             .basic_deliver => |deliver| {
-                // Push consumer delivery — store metadata and arm the
-                // content-header awaiter so the next frame (header) triggers
-                // the dispatch that reads properties and arms the body awaiter.
-                if (self.action == .consume_body_pending) {
-                    self.pending = .{
-                        .delivery = .{
-                            .consumer_tag = deliver.consumer_tag,
-                            .delivery_tag = deliver.delivery_tag,
-                            .redelivered = deliver.redelivered,
-                            .exchange = deliver.exchange,
-                            .routing_key = deliver.routing_key,
-                            .properties = undefined, // set by consume_deliver_dispatch
-                        },
-                    };
-                    self.awaiter = .{ .await_content_header = .{
-                        .channel = frame_header.channel,
-                        .delivery_tag = deliver.delivery_tag,
-                        .message_count = 0,
-                        .callback = &consume_deliver_dispatch,
-                    } };
-                    return;
+                // story: e13s01 (BUG-018) Push consumer delivery. With a
+                // consumer registered this is legitimate at ANY time —
+                // mid publisher-confirm wait, coalesced with consume-ok,
+                // or while consume_next is armed — so copy the method
+                // args into the stash and let the following header/body
+                // frames complete it (see process_header/process_body).
+                // The in-flight action is deliberately left untouched.
+                if (!self.consumer_registered) {
+                    fatal(
+                        "Unexpected basic.deliver (no active consumer): tag={d} exchange=\"{s}\"",
+                        .{ deliver.delivery_tag, deliver.exchange },
+                    );
                 }
-                fatal(
-                    "Unexpected basic.deliver (no active consumer): tag={d} exchange=\"{s}\"",
-                    .{ deliver.delivery_tag, deliver.exchange },
+                if (self.delivery_stash != .none) {
+                    fatal(
+                        "Unexpected basic.deliver (previous delivery not yet consumed): tag={d}",
+                        .{deliver.delivery_tag},
+                    );
+                }
+                const args_len: usize = @intCast(
+                    frame_header.size - @sizeOf(protocol.MethodHeader),
                 );
+                assert(args_len <= self.stash_args_buffer.len);
+                assert(args_start + args_len <= decoder.buffer.len);
+                @memcpy(
+                    self.stash_args_buffer[0..args_len],
+                    decoder.buffer[args_start..][0..args_len],
+                );
+                self.delivery_stash = .{ .awaiting_header = .{ .args_len = args_len } };
+                return;
             },
             .basic_ack => |basic_ack| {
                 // Processing acks in "publish confirms" mode.
@@ -1250,6 +1259,23 @@ pub const Client = struct {
             self.returned_body_remaining = header.body_size;
             return;
         }
+        // story: e13s01 (BUG-018) Content header for a stashed push:
+        // copy the raw properties and advance assembly. A zero
+        // body_size completes the stash with no body frame following.
+        if (self.delivery_stash == .awaiting_header) {
+            var stash = self.delivery_stash.awaiting_header;
+            assert(header.properties.len <= self.stash_props_buffer.len);
+            assert(header.body_size <= self.stash_body_buffer.len);
+            @memcpy(self.stash_props_buffer[0..header.properties.len], header.properties);
+            stash.props_len = header.properties.len;
+            stash.property_flags = header.property_flags;
+            stash.body_len = @intCast(header.body_size);
+            self.delivery_stash = if (header.body_size == 0)
+                .{ .complete = stash }
+            else
+                .{ .awaiting_body = stash };
+            return;
+        }
         if (self.awaiter == .await_content_header) {
             const awaiter = self.awaiter.await_content_header;
             if (frame_header.channel == awaiter.channel) {
@@ -1281,6 +1307,17 @@ pub const Client = struct {
         assert(body.len > 0);
         if (self.returned_body_remaining > 0) {
             self.returned_body_remaining -|= body.len;
+            return;
+        }
+        // story: e13s01 (BUG-018) Body frame for a stashed push: copy
+        // it out of the receive buffer (the next recv overwrites that
+        // buffer) and mark the stash complete for consume_next.
+        if (self.delivery_stash == .awaiting_body) {
+            const stash = self.delivery_stash.awaiting_body;
+            assert(body.len == stash.body_len);
+            assert(body.len <= self.stash_body_buffer.len);
+            @memcpy(self.stash_body_buffer[0..body.len], body);
+            self.delivery_stash = .{ .complete = stash };
             return;
         }
         if (self.awaiter == .await_body) {
