@@ -34,7 +34,7 @@ platform (M10).
 | Worker FPKG TCP port | private network | **H-1 closed**: idle clients are disconnected after `--idle-timeout-ms` (default 30 s; `0` disables). No authn — place on a private segment. |
 | HTTP ingress | public internet | Body cap (default 1 MiB → 413 before framing) and **optional HMAC request authentication** when `FPKG_HMAC_SECRET` is set (W6-D3). No rate limiting and no TLS termination yet (H-4/H-5) — run behind a proxy. |
 | Metrics/probe ports (ingress `:9090`, worker `:9091`) | network-internal only | **Unauthenticated by design** (ADR-014 §4): Prometheus `/metrics` plus `/readyz` on dedicated `--metrics-listen` ports, never the API or FPKG port. Read-only, but they reveal traffic rates, rejection spikes, and worker health — keep them inside the network (`expose:` in compose; loopback-only publish for local development) and never publish them to a host interface. `--metrics-listen=off` disables the surface explicitly. |
-| AMQP broker | private network | At-least-once fanout of replies and envelope. Credentials are **environment-sourced** (`FPKG_AMQP_USER`/`FPKG_AMQP_PASSWORD`, ADR-017); the legacy `--amqp-user`/`--amqp-password` flags are deprecated — the env vars win when both are set, non-default flag values warn, and the flags are removed at stable 1.0.0. `guest`/`guest` remains the documented development default only. |
+| AMQP broker | private network | At-least-once fanout of replies and envelope. Credentials are **environment-sourced only** (`FPKG_AMQP_USER`/`FPKG_AMQP_PASSWORD`, ADR-017) — the legacy CLI credential flags were removed at stable 1.0.0. `guest`/`guest` remains the documented development default only. |
 | SignalPackage bodies | in transit | SHA-256 `x-fpkg-integrity` is tamper *evidence*; HMAC, when enabled, adds authenticity and freshness. Encryption in transit is TLS at the proxy. |
 | `collection_event` envelope | broker → platform | Full signal payload plus `session_id`; the most sensitive artifact the engine emits. Encrypt at rest and restrict reads (platform-side). |
 | Engine memory | in-process | Per-request arena, reset after each frame; nothing persists and no request state crosses frames. |
@@ -126,13 +126,11 @@ plausible-looking drift.
   (`session context attached (N session bytes)`, `job detail result_len=…`), plus
   a fixed failure reason (`invalid signature`, never the MAC or key).
 - **AMQP credentials are environment-only (ADR-017, shipped v0.7.0)**:
-  `FPKG_AMQP_USER` and `FPKG_AMQP_PASSWORD` are the supported source, read at
+  `FPKG_AMQP_USER` and `FPKG_AMQP_PASSWORD` are the only source, read at
   startup the same way `FPKG_HMAC_SECRET` is; `compose.yml` supplies them
-  through `environment:`. The legacy `--amqp-user`/`--amqp-password` CLI
-  flags still parse but are **deprecated**: when both a flag and the env var
-  are present the env var wins (with a warning that the flag was ignored),
-  any non-default flag use warns, and the flags are **removed at stable
-  1.0.0** (ADR-017 §2). Setting exactly one of the env pair fails startup
+  through `environment:`. The legacy CLI credential flags were **removed
+  at stable 1.0.0**, completing ADR-017 §2 — they no longer parse.
+  Setting exactly one of the env pair fails startup
   (half-pair), and falling back to `guest`/`guest` logs a loud
   development-only warning (ADR-017 §1, completed in v1.0.0-rc.1, e13s03).
   `guest`/`guest` remains the development default

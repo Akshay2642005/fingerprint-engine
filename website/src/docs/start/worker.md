@@ -66,23 +66,20 @@ worker help
 
 ## Environment variables
 
-Flags win over environment variables, which win over defaults — with one
-exception: AMQP credentials, where the environment variables below win over
-the deprecated flags.
+Flags win over environment variables, which win over defaults. AMQP
+credentials are the exception: they come from the environment only (below)
+and have no flag equivalent.
 
 | Variable | Equivalent | Notes |
 | -------- | ---------- | ----- |
 | `FPKG_LOG_LEVEL` | `--log-level` | `err` \| `warn` \| `info` \| `debug`. |
 | `FPKG_LOG_FORMAT` | `--log-format` | `text` \| `json`. |
-| `FPKG_AMQP_USER` | ~~`--amqp-user`~~ (deprecated) | Broker username. **This is the supported way to supply credentials.** |
-| `FPKG_AMQP_PASSWORD` | ~~`--amqp-password`~~ (deprecated) | Broker password. **Never** pass it as a flag in production — flags are visible in process listings. |
+| `FPKG_AMQP_USER` | — | Broker username. **This is the supported way to supply credentials.** |
+| `FPKG_AMQP_PASSWORD` | — | Broker password. **Never** supply it via a command-line flag — flags are visible in process listings. |
 
-Broker credentials come from the environment (ADR-017). If both a flag and
-the env var are set, the env var wins (the worker warns when a non-default
-flag value is thereby ignored), and a non-default flag value used on its own
-logs a deprecation warning. The legacy
-`--amqp-user` / `--amqp-password` flags are **removed at stable 1.0.0`.
-Set only one of `FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` and the worker
+Broker credentials come from the environment only (ADR-017); the legacy
+credential flags were **removed at stable 1.0.0**. Set only one of
+`FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` and the worker
 refuses to start (half-pair credential). Unset both, and they default to
 `guest`/`guest` — the standard RabbitMQ development default, which the
 worker now warns about loudly at startup — **never** ship that to

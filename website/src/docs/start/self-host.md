@@ -168,7 +168,7 @@ this file never drifts.
 | `--listen` | `0.0.0.0:8080` | Bind inside the container. Port `8080` is unique per container. |
 | `--publish` | `amqp` | Publish each reply to RabbitMQ. |
 | `--amqp-address` | `rabbitmq:5672` | Broker resolved by service name. |
-| `FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` (environment) | `guest` / `guest` | Broker credentials — dev defaults, **override in production** (supply them from your secret store or a compose `.env`). The legacy `--amqp-user` / `--amqp-password` flags are deprecated (env wins, removal at stable 1.0.0; ADR-017). |
+| `FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` (environment) | `guest` / `guest` | Broker credentials — dev defaults, **override in production** (supply them from your secret store or a compose `.env`; ADR-017). |
 | `--amqp-vhost` | `/` | Broker virtual host. |
 
 ### Ingress (environment)
