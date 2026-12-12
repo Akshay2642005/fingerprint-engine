@@ -1,7 +1,7 @@
 # Session state — Fingerprint Engine
 session:
   started_at: "2026-07-11T00:00:00Z"
-  active_flow: post-rc.2 docs sync (v1.0.0-rc.2 shipped to master via PR #87; stable 1.0.0 next)
+  active_flow: none (v1.0.0 stable shipped — engine released to master via PR #92)
   tools_intro: true
 
 workflow_mode: solo-git
@@ -11,9 +11,19 @@ git:
   status: clean
   note: "Git Flow adopted: master is locked (branch protection, merges only
     from develop after full gate); develop is the integration branch."
-  latest_tag: v1.0.0-rc.2
+  latest_tag: v1.0.0
 
 releases:
+  v1.0.0:
+    date: "2026-12-12"
+    status: released
+    summary: "First stable release (engine + SDK aligned at 1.0.0). Carries the rc.1/rc.2 hardening: two-digest reply with coreDigestHex as the identity key, BUG-018 AMQP early-deliver stash fix, envelope dead-lettering via shared publishWithDlq, ADR-017 completion INCLUDING removal of the deprecated --amqp-user/--amqp-password flags (env-only credentials from 1.0.0), full-semver version reporting, and release.yml prerelease/stable-only-:latest guards plus the guard-first npm job with pinned-tsc install steps (fix(ci), 0ef1e44). Final docs sync (PR #91, GLM-5.3-Flash cross-check) delivered the two-digest docs across all reply-consuming website pages and fixed broken links/homepage guidance. Pre-tag registry audit: @1.0.0 not yet published (404) while @1.0.0-rc.2 exists. Engine 599/599 (572 unit, 27 integration) incl. live-broker e2e; SDK verify 31/31, npm pack 1.0.0 (38 files). Release run 48964983561 success: full (non-prerelease) GitHub release with 4 tarballs + WASM, GHCR :1.0.0 with :latest moved to the same digests, SDK published to npm latest with signed provenance (dist-tags: latest=1.0.0, next=1.0.0-rc.2)."
+    artifacts:
+      - GitHub Release (stable; WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker:1.0.0 + :latest on the same digest, fingerprint-ingress likewise)
+      - master 3171226 (release PR #92 develop→master; tag v1.0.0 reachable from master, run 48964983561)
+      - "npm: @akshay2642005/fingerprint-sdk@1.0.0 published to latest via the tag-driven pipeline (provenance); @next remains 1.0.0-rc.2"
+
   v1.0.0-rc.2:
     date: "2026-12-12"
     status: released
