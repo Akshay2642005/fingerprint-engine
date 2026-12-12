@@ -75,6 +75,11 @@ The similarity suite is validated by a fixture (a similarity matrix with
 expected scores in `tests/fixtures/`), locking in the weights' behaviour as
 deterministic test data.
 
+For where those weights and flags live, how they (and the stable-core
+subset behind `core_version`) may change, and what calibration evidence
+does and does not exist, see the model governance record in the
+repository: `specs/product/MODEL_GOVERNANCE.md`.
+
 ## Entropy: Shannon information content
 
 Entropy measures how much information a fingerprint actually carries. The
