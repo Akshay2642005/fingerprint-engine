@@ -8,3 +8,4 @@ collect.log
 src/clients/browser/src/generated/
 .DS_Store
 .playwright-mcp/
+.env

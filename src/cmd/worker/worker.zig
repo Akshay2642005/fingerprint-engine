@@ -99,8 +99,9 @@ pub const StartOptions = struct {
     idle_timeout_ms: u64 = 30_000,
     /// Broker host:port for --publish=amqp.
     amqp_address: []const u8 = "127.0.0.1:5672",
-    // D-5: guest/guest is the standard RabbitMQ development default.
-    // Production deployments MUST override via CLI flags or env vars.
+    // ADR-017 (story e13s03): FPKG_AMQP_USER/FPKG_AMQP_PASSWORD env vars
+    // win over these deprecated flags (removed at stable 1.0.0). Absent
+    // both, guest/guest is the development default and startup warns.
     amqp_user: []const u8 = "guest",
     amqp_password: []const u8 = "guest",
     amqp_vhost: []const u8 = "/",
@@ -152,12 +153,13 @@ pub const usage =
     \\                successful signal package also publishes one
     \\                `collection_event` (result.collection-event) carrying the
     \\                ADR-013 envelope, so a ledger can store one row per
-    \\                collection. Publish failures are logged and the frame
-    \\                dropped; the broker's persistence and the supervisor's
-    \\                restart policy cover the rest in v1.
+    \\                collection. Unroutable publishes are dead-lettered
+    \\                once (ADR-016); other failures are logged and counted.
     \\  --amqp-address  broker host:port (default 127.0.0.1:5672)
-    \\  --amqp-user     broker user name (default guest)
-    \\  --amqp-password  broker password (default guest)
+    \\  --amqp-user     broker user name (default guest; deprecated,
+    \\                FPKG_AMQP_USER env var wins)
+    \\  --amqp-password  broker password (default guest; deprecated,
+    \\                FPKG_AMQP_PASSWORD env var wins)
     \\  --amqp-vhost     broker virtual host (default /)
     \\  --log-level   log verbosity: debug|info|warn|err (default info;
     \\                FPKG_LOG_LEVEL overrides the default, the flag wins)
@@ -443,8 +445,9 @@ fn peerGone(err: anyerror) bool {
 /// resets after every frame (no state carries across requests). When a
 /// publisher is configured, every reply frame is also published to the
 /// broker, and every successful collection additionally publishes one
-/// `collection_event` envelope (ADR-013); publish failures are logged and the
-/// frame dropped (v1 policy, documented in the CLI usage).
+/// `collection_event` envelope (ADR-013). Both publishes share the ADR-016
+/// dead-letter path (story e13s02): unroutable frames dead-letter exactly
+/// once; other failures are logged, counted, and mark the link down.
 fn serve(
     comptime Transport: type,
     t: *Transport,
@@ -545,29 +548,18 @@ fn serve(
                     },
                 );
             }
-            const published = blk: {
-                p.publish_replyWithRequestId(reply, request_id) catch |err| {
-                    // ADR-016: handle unroutable messages by republishing to DLQ
-                    if (err == error.Unroutable) {
-                        registry.publish_total.inc(.{ .result = .unroutable });
-                        p.republishToDlq(reply, request_id) catch |dlq_err| {
-                            registry.publish_total.inc(.{ .result = .dlq_failed });
-                            log.worker.warn("worker: DLQ republish failed: {s}", .{@errorName(dlq_err)});
-                            break :blk false;
-                        };
-                        registry.publish_total.inc(.{ .result = .dlq });
-                        log.worker.warn("worker: message unroutable, republished to DLQ", .{});
-                        break :blk true;
-                    }
-                    p.markDisconnected();
-                    registry.amqp_connected.set(0);
-                    registry.publish_total.inc(.{ .result = .failed });
-                    log.worker.warn("worker: publish dropped: {s}", .{@errorName(err)});
-                    break :blk false;
-                };
-                registry.publish_total.inc(.{ .result = .acked });
-                break :blk true;
-            };
+            // ADR-016 §3 (story e13s02): replies and envelopes share one
+            // publish-with-dead-letter path, so neither outbound frame can
+            // vanish silently (specs/quality/m8-slo.md: zero silent drops).
+            const outcome = publishWithDlq(
+                adapter.amqp_publisher.Publisher,
+                p,
+                reply,
+                request_id,
+                registry,
+                "publish",
+            );
+            const published = outcome == .acked or outcome == .dead_lettered;
             if (published) log.worker.info("worker: publish confirmed request_id={s}", .{request_id});
 
             // ADR-013 §1: one extra out-of-band frame per successful
@@ -575,7 +567,15 @@ fn serve(
             // built from the same package the reply was, after the reply is
             // published, so a slow/expensive envelope can never delay or
             // change the browser's reply (which was already written above).
-            if (published) publishCollectionEvent(frame, reply, a, p, request_id, registry);
+            if (published) publishCollectionEvent(
+                adapter.amqp_publisher.Publisher,
+                frame,
+                reply,
+                a,
+                p,
+                request_id,
+                registry,
+            );
         }
         t.ack(frame);
         _ = arena.reset(.retain_capacity);
@@ -594,16 +594,58 @@ fn requestIdForFrame(frame: []const u8, allocator: std.mem.Allocator) ![]const u
     return id;
 }
 
+/// Outcome of one outbound publish attempt (`publishWithDlq`).
+pub const PublishOutcome = enum { acked, dead_lettered, failed };
+
+/// Publishes one outbound frame and dead-letters it exactly once when the
+/// broker returns it unroutable (ADR-016 §3, story e13s02). Shared by the
+/// reply and `collection_event` envelope paths so neither can silently drop
+/// an unroutable frame (specs/quality/m8-slo.md: zero silent drops).
+/// `dropped_label` names the frame in the generic-failure warn; the DLQ
+/// lines are identical for both paths. A non-unroutable failure also marks
+/// the publisher disconnected so the next frame reconnects (ADR-016 §4).
+pub fn publishWithDlq(
+    comptime Publisher: type,
+    publisher: *Publisher,
+    frame: []const u8,
+    request_id: []const u8,
+    registry: *metrics.Metrics,
+    dropped_label: []const u8,
+) PublishOutcome {
+    publisher.publish_replyWithRequestId(frame, request_id) catch |err| {
+        if (err == error.Unroutable) {
+            registry.publish_total.inc(.{ .result = .unroutable });
+            publisher.republishToDlq(frame, request_id) catch |dlq_err| {
+                registry.publish_total.inc(.{ .result = .dlq_failed });
+                log.worker.warn("worker: DLQ republish failed: {s}", .{@errorName(dlq_err)});
+                return .failed;
+            };
+            registry.publish_total.inc(.{ .result = .dlq });
+            log.worker.warn("worker: message unroutable, republished to DLQ", .{});
+            return .dead_lettered;
+        }
+        publisher.markDisconnected();
+        registry.amqp_connected.set(0);
+        registry.publish_total.inc(.{ .result = .failed });
+        log.worker.warn("worker: {s} dropped: {s}", .{ dropped_label, @errorName(err) });
+        return .failed;
+    };
+    registry.publish_total.inc(.{ .result = .acked });
+    return .acked;
+}
+
 /// Builds and publishes the collection envelope for one request/reply pair.
 /// Non-collection frames and failed collections build nothing (returns
-/// silently); a build or publish failure is logged and dropped, exactly like
-/// the reply publish path — the ledger can fall back to the live fanout, and a
+/// silently); a build failure is logged and dropped. A publish failure goes
+/// through the same dead-letter path as the reply publish (ADR-016 §3,
+/// story e13s02) — the ledger can fall back to the live fanout, and a
 /// partial/truncated envelope would be worse than none (ADR-013 §1).
 fn publishCollectionEvent(
+    comptime Publisher: type,
     frame: []const u8,
     reply: []const u8,
     alloc: std.mem.Allocator,
-    publisher: *adapter.amqp_publisher.Publisher,
+    publisher: *Publisher,
     request_id: []const u8,
     registry: *metrics.Metrics,
 ) void {
@@ -625,13 +667,20 @@ fn publishCollectionEvent(
             },
         );
     }
-    publisher.publish_replyWithRequestId(event_frame, request_id) catch |err| {
-        registry.publish_total.inc(.{ .result = .failed });
-        log.worker.warn("worker: collection event publish dropped: {s}", .{@errorName(err)});
-        return;
-    };
-    registry.publish_total.inc(.{ .result = .acked });
-    log.worker.info("worker: collection event confirmed", .{});
+    // ADR-016 §3 (story e13s02): an unroutable envelope dead-letters exactly
+    // once through the same shared path as the reply publish; only a broker
+    // ack earns the confirmed line.
+    const outcome = publishWithDlq(
+        Publisher,
+        publisher,
+        event_frame,
+        request_id,
+        registry,
+        "collection event publish",
+    );
+    if (outcome == .acked) {
+        log.worker.info("worker: collection event confirmed", .{});
+    }
 }
 
 fn start(options: StartOptions, alloc: std.mem.Allocator) !void {
@@ -639,10 +688,44 @@ fn start(options: StartOptions, alloc: std.mem.Allocator) !void {
     // (specs/architecture/logging.md). Applied before any message is logged.
     log.initFromEnv(alloc, options.log_level, options.log_format);
 
-    // ADR-017: env-only AMQP credentials. FPKG_AMQP_USER/FPKG_AMQP_PASSWORD
-    // take precedence over deprecated CLI flags.
-    const amqp_user = readEnvCredential("FPKG_AMQP_USER", options.amqp_user);
-    const amqp_password = readEnvCredential("FPKG_AMQP_PASSWORD", options.amqp_password);
+    // ADR-017 (story e13s03): env-first AMQP credentials. A half-pair env
+    // fails startup; deprecated flags only warn. The password value and
+    // its length are never logged (ADR-017 §1).
+    const credentials = resolveCredentials(
+        std.posix.getenv("FPKG_AMQP_USER"),
+        std.posix.getenv("FPKG_AMQP_PASSWORD"),
+        options.amqp_user,
+        options.amqp_password,
+    ) catch {
+        log.worker.err(
+            "worker: FPKG_AMQP_USER and FPKG_AMQP_PASSWORD must both be set " ++
+                "(half-pair AMQP credential)",
+            .{},
+        );
+        std.process.exit(1);
+    };
+    if (credentials.flag_ignored) {
+        log.worker.warn(
+            "worker: --amqp-user/--amqp-password flags ignored (env vars take precedence)",
+            .{},
+        );
+    }
+    if (credentials.flag_deprecated) {
+        log.worker.warn(
+            "worker: --amqp-user/--amqp-password are deprecated; " ++
+                "use FPKG_AMQP_USER/FPKG_AMQP_PASSWORD env vars instead",
+            .{},
+        );
+    }
+    if (credentials.using_guest_default) {
+        log.worker.warn(
+            "worker: using default guest/guest AMQP credentials (development only); " ++
+                "set FPKG_AMQP_USER and FPKG_AMQP_PASSWORD",
+            .{},
+        );
+    }
+    const amqp_user = credentials.user;
+    const amqp_password = credentials.password;
 
     // ADR-014 §2: the registry is process-scoped and atomic; the scrape thread
     // reads it while the serve loop writes. Created before the publisher so the
@@ -812,22 +895,66 @@ fn splitHostPort(listen: []const u8) !struct { []const u8, u16 } {
     return .{ host, port };
 }
 
-/// Reads an AMQP credential from the environment, with CLI fallback and
-/// deprecation warning (ADR-017). The env var wins if both are set.
-fn readEnvCredential(env_var: []const u8, cli_value: []const u8) []const u8 {
-    const env_val = std.posix.getenv(env_var) orelse "";
-    if (env_val.len > 0) {
-        // Env var set: warn if CLI flag was also present (env wins)
-        if (!std.mem.eql(u8, cli_value, "guest") and !std.mem.eql(u8, cli_value, env_val)) {
-            log.worker.warn("worker: --amqp-user/--amqp-password flags ignored (env vars take precedence)", .{});
-        }
-        return env_val;
+/// Resolved AMQP credentials and how they were sourced (ADR-017).
+pub const Credentials = struct {
+    user: []const u8,
+    password: []const u8,
+    /// Both credentials came from FPKG_AMQP_USER/FPKG_AMQP_PASSWORD.
+    from_env: bool,
+    /// A non-default CLI flag lost to the env var (ADR-017 §2).
+    flag_ignored: bool,
+    /// The deprecated CLI flags supplied the credentials (ADR-017 §2).
+    flag_deprecated: bool,
+    /// The resolved pair is guest/guest, the development default (ADR-017 §1).
+    using_guest_default: bool,
+};
+
+/// Resolves AMQP credentials from env and CLI values (ADR-017, story
+/// e13s03). Pure: the caller owns env lookup, logging, and exit policy.
+/// Both env vars set (non-empty) -> env wins. Exactly one set ->
+/// error.HalfPairCredentials. Neither -> the CLI values, which default to
+/// guest/guest. The warn predicates ride along so startup logs each at
+/// most once.
+pub fn resolveCredentials(
+    env_user: ?[]const u8,
+    env_password: ?[]const u8,
+    cli_user: []const u8,
+    cli_password: []const u8,
+) error{HalfPairCredentials}!Credentials {
+    const user_set = env_user != null and env_user.?.len > 0;
+    const password_set = env_password != null and env_password.?.len > 0;
+    if (user_set != password_set) return error.HalfPairCredentials;
+    if (user_set) {
+        return .{
+            .user = env_user.?,
+            .password = env_password.?,
+            .from_env = true,
+            .flag_ignored = cliFlagIgnored(cli_user, env_user.?) or
+                cliFlagIgnored(cli_password, env_password.?),
+            .flag_deprecated = false,
+            .using_guest_default = isGuest(env_user.?) and isGuest(env_password.?),
+        };
     }
-    // No env var: use CLI value (deprecation warning if not default)
-    if (!std.mem.eql(u8, cli_value, "guest")) {
-        log.worker.warn("worker: --amqp-user/--amqp-password are deprecated; use FPKG_AMQP_USER/FPKG_AMQP_PASSWORD env vars instead", .{});
-    }
-    return cli_value;
+    return .{
+        .user = cli_user,
+        .password = cli_password,
+        .from_env = false,
+        .flag_ignored = false,
+        .flag_deprecated = !isGuest(cli_user) or !isGuest(cli_password),
+        .using_guest_default = isGuest(cli_user) and isGuest(cli_password),
+    };
+}
+
+fn isGuest(value: []const u8) bool {
+    return std.mem.eql(u8, value, "guest");
+}
+
+/// True when a CLI flag value is a non-default override the env var beat
+/// (ADR-017 §2). `guest` is the compiled-in default, so it cannot prove a
+/// flag was passed; an explicit `--amqp-user=guest` is indistinguishable
+/// from the default and never warns.
+fn cliFlagIgnored(cli_value: []const u8, env_value: []const u8) bool {
+    return !isGuest(cli_value) and !std.mem.eql(u8, cli_value, env_value);
 }
 
 pub fn main() !void {

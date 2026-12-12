@@ -1,4 +1,4 @@
-active_flow: null
+active_flow: v1-hardening
 active_epic_id: null
 active_story_id: null
 active_bug_id: null
@@ -25,7 +25,8 @@ testing:
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "v0.7.2 released to master (PR #84); SDK 1.0.0-rc.2 published to npm @next"
+  last_step_completed: "SDK 1.0.0-rc.2 published to npm @next; v1.0.0-rc.1 hardening plan written (specs/planning/v1.0.0-rc.1.md); workers dispatched for T1-T3/T5-T6"
   open_decisions:
-    - "Resume the v1.0.0 hardening plan (security/audit phase) from specs/planning/ROADMAP-v1.0.0.md"
-  next_skill: survey-context
+    - "Cut engine v1.0.0-rc.1 (engine-only; SDK stays 1.0.0-rc.2), then bump develop to 1.0.0-rc.2 — never tag v1.0.0-rc.2"
+    - "T4 release.yml pre-release guards ride the release branch unless vetoed before tagging"
+  next_skill: kickoff-branch

@@ -9,6 +9,8 @@ services:
       # HTTP Management UI port
       - "15672:15672"
     environment:
+      # Dev-only (ADR-017 section 3): provisions the bundled image's
+      # guest/guest pair. Never use these defaults outside local compose.
       - RABBITMQ_DEFAULT_USER=guest
       - RABBITMQ_DEFAULT_PASS=guest
       - RABBITMQ_DEFAULT_VHOST=/
@@ -31,8 +33,10 @@ services:
       - "9091"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials (see `.env.example`). Unset in
+      # `.env` keeps the bundled RabbitMQ guest/guest dev pair.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     command:
       - "start"
       - "--transport=tcp"
