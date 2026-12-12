@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-12
+
+> Pre-release — engine version synced to the browser SDK. No functional
+> changes since `1.0.0-rc.1`; this cut aligns every version surface at rc.2.
+
+### Changed
+
+- Engine bumped to `1.0.0-rc.2`, matching
+  `@akshay2642005/fingerprint-sdk@1.0.0-rc.2` already published on npm
+  `@next`. Because the package version equals the tag, the release
+  pipeline's npm step takes its already-published path and publishes
+  nothing; dist-tags are unchanged (`next` = rc.2, `latest` = 0.4.1) and
+  GHCR `:latest` remains on the last stable tag.
+
 ## [1.0.0-rc.1] - 2026-12-12
 
 > Pre-release — engine only. The browser SDK stays at `1.0.0-rc.2` on npm

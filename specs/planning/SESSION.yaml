@@ -1,7 +1,7 @@
 # Session state — Fingerprint Engine
 session:
   started_at: "2026-07-11T00:00:00Z"
-  active_flow: none (v0.7.2 shipped — engine released to master)
+  active_flow: v1.0.0-rc.2 sync (v1.0.0-rc.1 shipped to master via PR #86)
   tools_intro: true
 
 workflow_mode: solo-git
@@ -11,9 +11,19 @@ git:
   status: clean
   note: "Git Flow adopted: master is locked (branch protection, merges only
     from develop after full gate); develop is the integration branch."
-  latest_tag: v0.7.2
+  latest_tag: v1.0.0-rc.1
 
 releases:
+  v1.0.0-rc.1:
+    date: "2026-12-12"
+    status: released
+    summary: "Engine-only pre-release (hardening cut, e13s01-e13s04). BUG-018 fixed: the AMQP client stashes basic.deliver frames that arrive during the publisher-confirm wait instead of fatal-ing (the live-broker push-consumer e2e aborted before; CI had passed vacuously with no broker). collection_event envelope publishes now dead-letter via the shared ADR-016 publishWithDlq path. ADR-017 completed: half-pair env credentials fail startup, guest/guest default warns loudly, .env.example added, compose interpolates FPKG_AMQP_*. Binaries report the full semver incl. prerelease (fix(version)); release.yml marks prerelease tags and keeps GHCR :latest on stable tags (fix(ci)). Docs refreshed: SECURITY_PLAN, website credential/HMAC/metrics guidance, new MODEL_GOVERNANCE.md. Engine 599/599 (572 unit, 27 integration) incl. live-broker e2e; SDK 31/31 in CI. Verified after tagging: GitHub release marked prerelease with 4 tarballs + WASM, GHCR :1.0.0-rc.1 images exist, npm step skipped via version-differ guard (dist-tags unchanged: next=1.0.0-rc.2, latest=0.4.1)."
+    artifacts:
+      - GitHub Release (prerelease; WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
+      - GHCR images (fingerprint-worker:1.0.0-rc.1, fingerprint-ingress:1.0.0-rc.1; :latest untouched)
+      - master 19a75a4 (release PR #86 develop→master; tag v1.0.0-rc.1 reachable from master)
+      - "npm untouched: SDK stays 1.0.0-rc.2 under @next (version-differ guard skip); latest stays 0.4.1"
+
   v0.7.2:
     date: "2026-12-08"
     status: released
@@ -124,8 +134,8 @@ releases:
       - npm package (@fingerprint/sdk v0.1.0)
 
 testing:
-  total_tests: 587
-  unit_tests: 560
+  total_tests: 599
+  unit_tests: 572
   integration_tests: 27
   status: all_green
   fuzz_targets: 3

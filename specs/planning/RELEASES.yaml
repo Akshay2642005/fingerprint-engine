@@ -1,8 +1,10 @@
 # Release Plan — Fingerprint Engine
-target_version: 0.7.2
+target_version: 1.0.0-rc.2
 next_target: 1.0.0
 note: |
-  v0.7.2 is the current shipped release: a patch delivering the resize-stable
+  v1.0.0-rc.1 is the current shipped release (engine-only pre-release,
+  2026-12-12); the engine is now synced to 1.0.0-rc.2 with the SDK for the
+  synced rc.2 cut. v0.7.2 was the last stable release: a patch delivering the resize-stable
   core digest to every consumer (BUG-017). The path to v1.0.0 is defined in
   specs/planning/ROADMAP-v1.0.0.md: the next cut is v1.0.0 after hardening and
   platform integration.
@@ -12,6 +14,22 @@ note: |
   superseded Zig store work was removed, and shipped early on 2026-10-27.
 
 releases:
+  v1.0.0-rc.1:
+    status: released
+    date: "2026-12-12"
+    epics:
+      - e13-v1-hardening
+    summary: |
+      Engine-only pre-release. BUG-018 AMQP early-deliver fix (stash/drain
+      instead of fatal during the publisher-confirm wait), envelope publish
+      dead-lettering per ADR-016, ADR-017 credential completion (half-pair
+      startup failure, loud guest-default warning, .env.example, compose
+      interpolation), full-semver version reporting incl. prerelease, and
+      release.yml pre-release guards (prerelease flag, GHCR :latest only on
+      stable). Engine 599/599; SDK 31/31 in CI; artifacts verified
+      post-tag (prerelease GitHub Release, GHCR :1.0.0-rc.1, npm skipped by
+      the version-differ guard, dist-tags unchanged).
+
   v0.7.2:
     status: released
     date: "2026-12-08"
