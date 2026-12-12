@@ -185,3 +185,245 @@ test "amqp: push consumer e2e (requires live broker)" {
     // Ack the delivery.
     try client.consumer_ack(delivery.delivery_tag, false);
 }
+
+// story: e13s01 (BUG-018) — broker-push simulation over a socketpair.
+// The peer end plays the broker: frames are pre-written, then the
+// client's public API (consume/publish/consume_next) consumes them.
+// No listener or broker is needed, so these run headlessly in CI.
+fn encodeDeliverFrame(enc: *amqp.Encoder, delivery_tag: u64, routing_key: []const u8) void {
+    enc.begin_frame(.{ .type = .method, .channel = .current });
+    enc.write_method_header(.{ .class = 60, .method = 60 });
+    enc.write_short_string("ctag-1");
+    enc.write_int(u64, delivery_tag);
+    enc.write_int(u8, 0); // redelivered bit 0 clear
+    enc.write_short_string("fpkg.test");
+    enc.write_short_string(routing_key);
+    enc.finish_frame(.method);
+}
+
+fn encodeDeliverContent(enc: *amqp.Encoder, body: []const u8) void {
+    const properties: amqp.Encoder.BasicProperties = .{
+        .content_type = "application/octet-stream",
+        .delivery_mode = .persistent,
+    };
+    enc.begin_frame(.{ .type = .header, .channel = .current });
+    enc.begin_header(.{ .class = 60, .weight = 0 });
+    properties.encode(enc);
+    enc.finish_frame(.header);
+    if (body.len > 0) {
+        enc.begin_frame(.{ .type = .body, .channel = .current });
+        enc.write_bytes(body);
+        enc.finish_header(body.len);
+        enc.finish_frame(.body);
+    } else {
+        enc.finish_header(0);
+    }
+}
+
+fn encodeConsumeOkFrame(enc: *amqp.Encoder) void {
+    enc.begin_frame(.{ .type = .method, .channel = .current });
+    enc.write_method_header(.{ .class = 60, .method = 21 });
+    enc.write_short_string("ctag-1");
+    enc.finish_frame(.method);
+}
+
+fn encodeAckFrame(enc: *amqp.Encoder, delivery_tag: u64) void {
+    enc.begin_frame(.{ .type = .method, .channel = .current });
+    enc.write_method_header(.{ .class = 60, .method = 80 });
+    enc.write_int(u64, delivery_tag);
+    enc.write_int(u8, 0); // multiple = false
+    enc.finish_frame(.method);
+}
+
+fn encodeBrokerFrames(buf: []u8, build: *const fn (*amqp.Encoder) void) usize {
+    var enc = amqp.Encoder.init(buf);
+    build(&enc);
+    return enc.index;
+}
+
+const BrokerPeer = struct {
+    // AF_UNIX / SOCK_STREAM are 1 on every unix target.
+    client_fd: std.posix.socket_t,
+    peer_fd: std.posix.socket_t,
+
+    fn init() !BrokerPeer {
+        if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+        var fds: [2]std.posix.fd_t = undefined;
+        if (std.c.socketpair(1, 1, 0, &fds) != 0) return error.SocketPairFailed;
+        // Bound every client read so a broken frame sequence fails the
+        // test with AMQPReplyTimeout instead of hanging the suite.
+        const tv = std.posix.timeval{ .sec = 2, .usec = 0 };
+        _ = std.posix.setsockopt(
+            fds[0],
+            std.posix.SOL.SOCKET,
+            std.posix.SO.RCVTIMEO,
+            std.mem.asBytes(&tv),
+        ) catch {};
+        return .{ .client_fd = fds[0], .peer_fd = fds[1] };
+    }
+
+    fn stream(self: BrokerPeer) std.net.Stream {
+        return .{ .handle = self.client_fd };
+    }
+
+    fn write(self: BrokerPeer, bytes: []const u8) !void {
+        const peer: std.net.Stream = .{ .handle = self.peer_fd };
+        try peer.writeAll(bytes);
+    }
+
+    fn deinit(self: BrokerPeer) void {
+        std.posix.close(self.peer_fd);
+    }
+};
+
+fn newLoopbackClient(broker: BrokerPeer) !amqp.Client {
+    var client = try amqp.Client.init(std.testing.allocator, .{
+        .message_count_max = 1,
+        .message_body_size_max = 4096,
+        .reply_timeout_ms = 2000,
+    });
+    client.stream = broker.stream();
+    return client;
+}
+
+test "amqp: basic.deliver during publish-confirm is stashed (BUG-018)" {
+    // story: e13s01 — broker routes the just-published message and
+    // pushes basic.deliver on the same channel before the confirm.
+    const broker = try BrokerPeer.init();
+    defer broker.deinit();
+    var client = try newLoopbackClient(broker);
+    defer client.deinit(std.testing.allocator);
+
+    const buf = try std.testing.allocator.alloc(u8, 8192);
+    defer std.testing.allocator.free(buf);
+
+    // Register the consumer, then simulate the broker pushing the
+    // delivery ahead of the publisher-confirm ack for our publish.
+    try broker.write(buf[0..encodeBrokerFrames(buf, &encodeConsumeOkFrame)]);
+    try client.consume(.{ .queue = "q", .consumer_tag = "ctag-1", .no_ack = false });
+
+    const Frames = struct {
+        fn build(enc: *amqp.Encoder) void {
+            encodeDeliverFrame(enc, 42, "result.test");
+            encodeDeliverContent(enc, "early-deliver-body");
+            encodeAckFrame(enc, 1);
+        }
+    };
+    try broker.write(buf[0..encodeBrokerFrames(buf, &Frames.build)]);
+    try client.publish(.{
+        .exchange = "fpkg.test",
+        .routing_key = "result.test",
+        .mandatory = false,
+        .immediate = false,
+        .properties = .{},
+        .body = null,
+    });
+
+    const delivery = try client.consume_next();
+    try std.testing.expectEqualStrings("ctag-1", delivery.consumer_tag);
+    try std.testing.expectEqual(@as(u64, 42), delivery.delivery_tag);
+    try std.testing.expect(!delivery.redelivered);
+    try std.testing.expectEqualStrings("fpkg.test", delivery.exchange);
+    try std.testing.expectEqualStrings("result.test", delivery.routing_key);
+    try std.testing.expectEqualStrings(
+        "application/octet-stream",
+        delivery.properties.content_type.?,
+    );
+    try std.testing.expectEqualSlices(u8, "early-deliver-body", try client.consume_body());
+    try client.consumer_ack(delivery.delivery_tag, false);
+}
+
+test "amqp: basic.deliver coalesced with consume-ok is stashed (BUG-018)" {
+    // story: e13s01 — consume-ok and the first delivery arrive in one
+    // read chunk; consume_next is not armed when deliver is decoded.
+    const broker = try BrokerPeer.init();
+    defer broker.deinit();
+    var client = try newLoopbackClient(broker);
+    defer client.deinit(std.testing.allocator);
+
+    const buf = try std.testing.allocator.alloc(u8, 8192);
+    defer std.testing.allocator.free(buf);
+    const Frames = struct {
+        fn build(enc: *amqp.Encoder) void {
+            encodeConsumeOkFrame(enc);
+            encodeDeliverFrame(enc, 43, "result.coalesced");
+            encodeDeliverContent(enc, "coalesced-body");
+        }
+    };
+    try broker.write(buf[0..encodeBrokerFrames(buf, &Frames.build)]);
+    try client.consume(.{ .queue = "q", .consumer_tag = "ctag-1", .no_ack = false });
+
+    const delivery = try client.consume_next();
+    try std.testing.expectEqual(@as(u64, 43), delivery.delivery_tag);
+    try std.testing.expectEqualStrings("result.coalesced", delivery.routing_key);
+    try std.testing.expectEqualSlices(u8, "coalesced-body", try client.consume_body());
+}
+
+test "amqp: basic.ack interleaved inside a delivery is stashed (BUG-018)" {
+    // story: e13s01 — ack lands between deliver and its content frames
+    // during the publish-confirm wait.
+    const broker = try BrokerPeer.init();
+    defer broker.deinit();
+    var client = try newLoopbackClient(broker);
+    defer client.deinit(std.testing.allocator);
+
+    const buf = try std.testing.allocator.alloc(u8, 8192);
+    defer std.testing.allocator.free(buf);
+    try broker.write(buf[0..encodeBrokerFrames(buf, &encodeConsumeOkFrame)]);
+    try client.consume(.{ .queue = "q", .consumer_tag = "ctag-1", .no_ack = false });
+
+    const Frames = struct {
+        fn build(enc: *amqp.Encoder) void {
+            encodeDeliverFrame(enc, 44, "result.interleaved");
+            encodeAckFrame(enc, 1);
+            encodeDeliverContent(enc, "interleaved-body");
+        }
+    };
+    try broker.write(buf[0..encodeBrokerFrames(buf, &Frames.build)]);
+    try client.publish(.{
+        .exchange = "fpkg.test",
+        .routing_key = "result.interleaved",
+        .mandatory = false,
+        .immediate = false,
+        .properties = .{},
+        .body = null,
+    });
+
+    const delivery = try client.consume_next();
+    try std.testing.expectEqual(@as(u64, 44), delivery.delivery_tag);
+    try std.testing.expectEqualSlices(u8, "interleaved-body", try client.consume_body());
+}
+
+test "amqp: zero-body basic.deliver during publish-confirm is stashed (BUG-018)" {
+    // story: e13s01 — header announces body_size 0; no body frame follows.
+    const broker = try BrokerPeer.init();
+    defer broker.deinit();
+    var client = try newLoopbackClient(broker);
+    defer client.deinit(std.testing.allocator);
+
+    const buf = try std.testing.allocator.alloc(u8, 8192);
+    defer std.testing.allocator.free(buf);
+    try broker.write(buf[0..encodeBrokerFrames(buf, &encodeConsumeOkFrame)]);
+    try client.consume(.{ .queue = "q", .consumer_tag = "ctag-1", .no_ack = false });
+
+    const Frames = struct {
+        fn build(enc: *amqp.Encoder) void {
+            encodeDeliverFrame(enc, 45, "result.empty");
+            encodeDeliverContent(enc, "");
+            encodeAckFrame(enc, 1);
+        }
+    };
+    try broker.write(buf[0..encodeBrokerFrames(buf, &Frames.build)]);
+    try client.publish(.{
+        .exchange = "fpkg.test",
+        .routing_key = "result.empty",
+        .mandatory = false,
+        .immediate = false,
+        .properties = .{},
+        .body = null,
+    });
+
+    const delivery = try client.consume_next();
+    try std.testing.expectEqual(@as(u64, 45), delivery.delivery_tag);
+    try std.testing.expectEqual(@as(usize, 0), (try client.consume_body()).len);
+}
