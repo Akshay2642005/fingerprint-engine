@@ -528,3 +528,78 @@ bugs:
       1280x800.
     resolution: |
       Fixed 2026-12-08 on fix/v0.7.2-core-digest, shipped in v0.7.2.
+
+  - id: BUG-018
+    title: "AMQP client fatal()s on basic.deliver arriving during the
+publisher-confirm wait"
+    severity: high
+    status: fixed
+    found: "2026-12-12"
+    areas: [amqp, adapter]
+    files:
+      - src/adapter/amqp/client.zig
+      - tests/adapter/amqp_test.zig
+    symptom: |
+      With a live broker on 127.0.0.1:5672, the push-consumer e2e
+      (tests/adapter/amqp_test.zig, "push consumer e2e (requires live
+      broker)") registers a consumer via consume() and then publishes
+      on the same channel. The broker routes the just-published
+      message and delivers basic.deliver on that channel before or
+      interleaved with the basic.ack publisher confirm. The client
+      logs "Unexpected basic.deliver (no active consumer)" and exits
+      the process via fatal() (protocol.zig). Without a broker the
+      e2e skips silently (connect catch -> return), and no CI workflow
+      provides a broker, so CI is vacuously green for this path.
+    root_cause: |
+      Publisher confirms are always enabled (confirm_select at
+      connect; client.zig module doc). publish() is publish_enqueue +
+      publish_send, and publish_send blocks in
+      `while (self.action == .publish) try self.recv()`. The
+      basic.deliver handler in process_method only accepts a delivery
+      while action == .consume_body_pending (i.e. consume_next armed);
+      in every other action state it calls fatal(). The client tracks
+      no consumer-registered state, so a legitimate broker push that
+      arrives during the confirm wait is indistinguishable from a
+      protocol violation. The same fatal fires when basic.deliver is
+      coalesced into the same read chunk as basic.consume-ok: recv
+      decodes every complete frame in the chunk, consume-ok clears
+      action to .none, and the following deliver frame still has no
+      armed consume_next.
+    fix: |
+      consume() now sets consumer_registered on basic.consume-ok.
+      process_method copies a basic.deliver's argument bytes into a
+      dedicated stash buffer whenever a consumer is registered, at
+      any action state; process_header/process_body then copy the
+      properties and body frames to complete the stash, leaving the
+      in-flight action (e.g. the publish-confirm wait) untouched.
+      Raw copies are required because slices into the receive buffer
+      are overwritten by later recv calls. consume_next() drains a
+      complete stash without reading and hands the decoded delivery
+      out from the stash buffers; consume_body() returns the stashed
+      body. The fatal is kept when no consumer is registered, and
+      for a second push arriving before the stash is consumed
+      (single-slot stash; the e2e topology ACKs with prefetch 1).
+      The old armed-only consume dispatch (await_content_header /
+      await_body callbacks + pending.delivery) is removed.
+      Story: e13s01.
+    tests: |
+      Socketpair broker-peer tests in tests/adapter/amqp_test.zig
+      drive the public consume/publish/consume_next API with
+      pre-written broker frames: "basic.deliver during
+      publish-confirm is stashed", "basic.deliver coalesced with
+      consume-ok is stashed", "basic.ack interleaved inside a
+      delivery is stashed", and the zero-body variant (all tagged
+      BUG-018). Pre-fix each exits 1 with "Unexpected
+      basic.deliver (no active consumer)"; post-fix 4/4 pass. The
+      live-broker push-consumer e2e remains the acceptance test on
+      a broker machine (it skips silently without one).
+    resolution: |
+      Fixed 2026-12-12 on fix/bug-018-amqp-early-deliver (e13s01):
+      consumer_registered tracking plus a one-delivery copy stash
+      drained by consume_next (src/adapter/amqp/client.zig).
+      Verified in sandbox: `zig build` passes; `zig build test`
+      failures identical to the pre-change baseline (listen EPERM:
+      the closed-port unit test and 17 integration tests) with the
+      4 new BUG-018 tests passing (574/591 vs baseline 570/587).
+      Live-broker e2e not run in the sandbox (no broker); its
+      broker-machine run is the acceptance gate for the RC cut.

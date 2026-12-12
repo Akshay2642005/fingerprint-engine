@@ -40,8 +40,8 @@ business logic.
 ```
 worker start --transport=loopback|tcp [--listen=host:port]
              [--publish=none|amqp]
-             [--amqp-address=host:port] [--amqp-user=user]
-             [--amqp-password=pass] [--amqp-vhost=vhost]
+             [--amqp-address=host:port] [--amqp-vhost=vhost]
+             [--metrics-listen=host:port|off]
 worker version
 worker help
 ```
@@ -102,9 +102,39 @@ All of the `--amqp-*` options are only consulted when `--publish=amqp`:
 | Flag | Meaning |
 | ---- | ------- |
 | `--amqp-address=host:port` | The broker host and port. In Compose, this is `rabbitmq:5672` (the service name — see [Docker Compose](/docs/guides/docker-compose/)). |
-| `--amqp-user=user` | The AMQP username. |
-| `--amqp-password=pass` | The AMQP password. |
 | `--amqp-vhost=vhost` | The virtual host on the broker (often `/`). |
+
+Broker credentials are **not** flags. Supply them through the environment
+(ADR-017):
+
+| Variable | Meaning |
+| -------- | ------- |
+| `FPKG_AMQP_USER` | The AMQP username. |
+| `FPKG_AMQP_PASSWORD` | The AMQP password. Unset, both default to the `guest`/`guest` development pair — override them in production. |
+
+The legacy `--amqp-user` / `--amqp-password` flags are deprecated: if both
+a flag and the env var are set, the env var wins, and non-default flag
+values log a warning; the flags are **removed at stable 1.0.0**. Flags appear in
+process listings (`ps`), shell history, and `docker inspect`; env vars
+injected from a secret store do not. Rotating credentials means updating
+the env and restarting the worker.
+
+### Metrics and readiness listener
+
+The worker also serves Prometheus metrics and a readiness probe on a
+dedicated port — never the FPKG port:
+
+```
+--metrics-listen=host:port|off
+```
+
+Default `:9091`; `off` disables the surface (logged at startup). `GET
+/metrics` returns Prometheus text format and `GET /readyz` returns `200` or
+`503` naming the failing dependency (with `--publish=amqp`, readiness tracks
+the AMQP link). The surface is unauthenticated by design, so it stays
+network-internal — in compose it is declared with `expose:`, not published
+to the host (ADR-014 §4). See [Monitoring](/docs/operating/monitoring/)
+for endpoints, readiness semantics, and the metric catalog.
 
 ## version and help
 
@@ -164,14 +194,12 @@ boundary and surfaces as a non-zero `status` rather than a malformed digest.
 Bringing it together — a production-style TCP worker that publishes to a
 Compose-hosted RabbitMQ:
 
-```
-worker start \
+```bash
+FPKG_AMQP_USER=guest FPKG_AMQP_PASSWORD=guest worker start \
   --transport=tcp \
   --listen=0.0.0.0:8080 \
   --publish=amqp \
   --amqp-address=rabbitmq:5672 \
-  --amqp-user=guest \
-  --amqp-password=guest \
   --amqp-vhost=/
 ```
 
@@ -186,7 +214,12 @@ engine in isolation without a broker, use the loopback transport and
   that also build standalone.
 - `--transport` is loopback (tests/pipes) or tcp (production). `--listen`
   selects the TCP bind address.
-- `--publish` is `none` or `amqp`; the `--amqp-*` flags configure the broker.
+- `--publish` is `none` or `amqp`; the `--amqp-address`/`--amqp-vhost`
+  flags configure the broker, and credentials come from
+  `FPKG_AMQP_USER`/`FPKG_AMQP_PASSWORD` (the credential flags are deprecated,
+  removed at stable 1.0.0).
+- `--metrics-listen` (default `:9091`) serves `/metrics` and `/readyz` on a
+  separate, network-internal port.
 - `signal_package → hash` is the canonical inbound path; every reply is
   `u8 status | engine result`.
 - For the FPKG frame that carries these messages, and the SignalPackage v2

@@ -62,13 +62,32 @@ const package_version = blk: {
         @compileError("build.zig.zon .version is not a valid semantic version");
 };
 
-/// Canonical "major.minor.patch" string, derived from `package_version` and
-/// injected as `@import("version").version`.
-const version_string = std.fmt.comptimePrint("{d}.{d}.{d}", .{
-    package_version.major,
-    package_version.minor,
-    package_version.patch,
-});
+/// Canonical semver string, derived from `package_version` and injected
+/// as `@import("version").version`. Prerelease/build suffixes are kept so
+/// release candidates report as such (e.g. `1.0.0-rc.1`, never bare `1.0.0`).
+const version_string = blk: {
+    if (package_version.pre) |pre| {
+        break :blk std.fmt.comptimePrint("{d}.{d}.{d}-{s}", .{
+            package_version.major,
+            package_version.minor,
+            package_version.patch,
+            pre,
+        });
+    }
+    if (package_version.build) |build_meta| {
+        break :blk std.fmt.comptimePrint("{d}.{d}.{d}+{s}", .{
+            package_version.major,
+            package_version.minor,
+            package_version.patch,
+            build_meta,
+        });
+    }
+    break :blk std.fmt.comptimePrint("{d}.{d}.{d}", .{
+        package_version.major,
+        package_version.minor,
+        package_version.patch,
+    });
+};
 
 comptime {
     const zig_version_equal =
@@ -550,10 +569,7 @@ fn build_executable(b: *std.Build, steps: struct {
 /// system docker (deploy/Dockerfile.worker). The image tag tracks
 /// build.zig.zon. Requires a docker daemon; the step only fails when run.
 fn build_docker_worker(b: *std.Build, step: *std.Build.Step) void {
-    const tag = std.fmt.comptimePrint(
-        "fingerprint-worker:{d}.{d}.{d}",
-        .{ package_version.major, package_version.minor, package_version.patch },
-    );
+    const tag = std.fmt.comptimePrint("fingerprint-worker:{s}", .{version_string});
     const docker = b.addSystemCommand(&.{ "docker", "build" });
     docker.addArg("-f");
     docker.addArg("deploy/Dockerfile.worker");
@@ -567,10 +583,7 @@ fn build_docker_worker(b: *std.Build, step: *std.Build.Step) void {
 /// system docker (deploy/Dockerfile.ingress). The image tag tracks
 /// build.zig.zon (package_version), mirroring build_docker_worker.
 fn build_docker_ingress(b: *std.Build, step: *std.Build.Step) void {
-    const tag = std.fmt.comptimePrint(
-        "fingerprint-ingress:{d}.{d}.{d}",
-        .{ package_version.major, package_version.minor, package_version.patch },
-    );
+    const tag = std.fmt.comptimePrint("fingerprint-ingress:{s}", .{version_string});
     const docker = b.addSystemCommand(&.{ "docker", "build" });
     docker.addArg("-f");
     docker.addArg("deploy/Dockerfile.ingress");

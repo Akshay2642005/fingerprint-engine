@@ -45,8 +45,9 @@ so in compose the `command` is just the flags.
 worker start --transport=loopback|tcp [--listen=host:port]
              [--publish=none|amqp]
              [--idle-timeout-ms=ms]
-             [--amqp-address=host:port] [--amqp-user=user]
-             [--amqp-password=pass] [--amqp-vhost=vhost]
+             [--amqp-address=host:port] [--amqp-vhost=vhost]
+             [--log-level=level] [--log-format=text|json]
+             [--metrics-listen=host:port|off]
 worker version
 worker help
 ```
@@ -58,37 +59,48 @@ worker help
 | `--publish` | `none` | `none` or `amqp`. With `amqp`, every reply frame is published to the broker's durable `fingerprint` exchange under routing key `result.<message-type>`, with publisher confirms. |
 | `--idle-timeout-ms` | `30000` | TCP client idle deadline in ms; `0` disables. A client that sends nothing for this long is disconnected so a stalled connection cannot wedge the accept loop. |
 | `--amqp-address` | `127.0.0.1:5672` | Broker `host:port` for `--publish=amqp`. |
-| `--amqp-user` | `guest` | Broker username. |
-| `--amqp-password` | `guest` | Broker password. **Production deployments must override this.** |
 | `--amqp-vhost` | `/` | Broker virtual host. |
 | `--log-level` | `info` | `err` \| `warn` \| `info` \| `debug`. |
 | `--log-format` | `text` | `text` \| `json`. |
+| `--metrics-listen` | `:9091` | Metrics + readiness listener (`/metrics`, `/readyz`); never the FPKG port. `off` disables the surface. See [Monitoring](/docs/operating/monitoring/). |
 
 ## Environment variables
 
-Flags win over environment variables, which win over defaults.
+Flags win over environment variables, which win over defaults — with one
+exception: AMQP credentials, where the environment variables below win over
+the deprecated flags.
 
 | Variable | Equivalent | Notes |
 | -------- | ---------- | ----- |
 | `FPKG_LOG_LEVEL` | `--log-level` | `err` \| `warn` \| `info` \| `debug`. |
 | `FPKG_LOG_FORMAT` | `--log-format` | `text` \| `json`. |
+| `FPKG_AMQP_USER` | ~~`--amqp-user`~~ (deprecated) | Broker username. **This is the supported way to supply credentials.** |
+| `FPKG_AMQP_PASSWORD` | ~~`--amqp-password`~~ (deprecated) | Broker password. **Never** pass it as a flag in production — flags are visible in process listings. |
 
-The AMQP credentials are passed as flags (or hard-coded in a compose `command`).
-`guest`/`guest` is the standard RabbitMQ development default — **never** ship that
-to production; supply real credentials via `--amqp-user` / `--amqp-password`.
+Broker credentials come from the environment (ADR-017). If both a flag and
+the env var are set, the env var wins (the worker warns when a non-default
+flag value is thereby ignored), and a non-default flag value used on its own
+logs a deprecation warning. The legacy
+`--amqp-user` / `--amqp-password` flags are **removed at stable 1.0.0**.
+Unset, they default to `guest`/`guest` — the standard RabbitMQ development
+default, **never** ship that to production; supply real credentials via
+`FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD` (from your secret store or compose
+`.env`). Rotating them means updating the env and restarting the worker.
 
 ## A minimal local worker
 
 ```bash
-./zig-out/bin/worker start \
+FPKG_AMQP_USER=guest FPKG_AMQP_PASSWORD=guest ./zig-out/bin/worker start \
   --transport=tcp \
   --listen=0.0.0.0:8080 \
   --publish=amqp \
   --amqp-address=rabbitmq:5672 \
-  --amqp-user=guest \
-  --amqp-password=guest \
   --amqp-vhost=/
 ```
+
+(The `guest`/`guest` pair above is the local-development default from the
+bundled RabbitMQ image; omit the env vars entirely for that same default,
+and set real values — from your secret store — anywhere else.)
 
 This is exactly what the bundled `compose.yml` runs. The worker connects to
 `rabbitmq:5672` by container name and publishes result events to the

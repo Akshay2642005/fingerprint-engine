@@ -21,7 +21,8 @@ releases:
     artifacts:
       - GitHub Release (WASM + native binaries for linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64)
       - GHCR images (fingerprint-worker, fingerprint-ingress)
-      - npm untouched by the engine tag (SDK 1.0.0-rc.1 stays on the manual SDK Publish workflow)
+      - master 7a78725 (release PR #84 develop→master; tag v0.7.2 reachable from master)
+      - "npm: @akshay2642005/fingerprint-sdk 1.0.0-rc.2 under @next via the SDK Publish workflow (run 48572076216, PR #83); latest stays 0.4.1"
 
   v0.7.1:
     date: "2026-11-13"

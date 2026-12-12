@@ -1,16 +1,17 @@
 # Fingerprint Engine — Plan
 
-Current: **v0.6.0** (2026-10-27) — M7 "Event envelope + platform ledger
-contract": 72-byte two-digest `fingerprint_result`, a deterministic
-`collection_event` JSON envelope published after the unchanged digest reply,
-`signal_package_context` carrying the session id and ingress arrival time, a
-platform-side ledger contract (Postgres DDL / MongoDB validator, idempotent on
-the SDK-minted `package_id`), and an optional fail-closed ingress HMAC with a
-bounded replay window. Follows **v0.5.0** (2026-10-21, M6 "API & determinism
-contract") and **v0.4.1** (2026-08-29, the compose/Docker AMQP + DNS patch).
-The full distributed-engine roadmap (M1–M7) is **complete**. **M8
-(observability & ops) is active**, targeting v0.7.0 on 2026-11-27; the
-remaining milestones (M8→M10, toward v1.0.0) are defined in
+Current: **v0.7.2 shipped** (2026-12-08) — patch delivering the resize-stable
+core digest to every consumer (BUG-017): `WorkerReply` now surfaces
+`coreDigestHex`/`coreFeatureCount`/`coreVersion` from the 72-byte v2 result,
+with the SDK published as `1.0.0-rc.2` on npm `@next` (engine tags do not
+publish npm). **v1.0.0-rc.1 hardening is in progress** (engine-only RC;
+plan: `specs/planning/v1.0.0-rc.1.md`). Follows **v0.7.1** (2026-11-13,
+readiness truthfulness + metrics-port hygiene), **v0.7.0** (2026-11-11, M8
+"Observability & ops": ADR-014/015/016/017), **v0.6.0** (2026-10-27, M7
+"Event envelope + platform ledger contract"), and **v0.5.0** (2026-10-21, M6
+"API & determinism contract"). The full distributed-engine roadmap
+(M1–M8) is **complete**; the remaining milestones (M9–M10, toward stable
+v1.0.0) are defined in
 [`specs/planning/ROADMAP-v1.0.0.md`](./ROADMAP-v1.0.0.md).
 (see `specs/planning/PHASES.yaml` → next_phase). This file
 replaces the pre-rework M1–M4 integration/quality plan (see
@@ -28,7 +29,7 @@ replaces the pre-rework M1–M4 integration/quality plan (see
 | M6 — API & determinism contract | Freeze wire + SDK; lock registry; cross-browser golden; event schema | ✅ done (v0.5.0) |
 | M7 — Event envelope + platform ledger contract | Two-digest result + `collection_event` envelope on AMQP; platform Postgres/MongoDB ledger (idempotent on `package_id`); no Zig store (D-v1-4) | ✅ done (v0.6.0) |
 | M7.1 — Identity anchoring (platform, compute-only, optional) | Platform resolves `identity_id` from stable-core digest equality + core similarity; no matching in core | ⏳ planned |
-| M8 — Observability & ops | Prometheus metrics, `request_id` tracing, probes, chaos SLO; plus broker-side DLQ (ADR-016) and env-only AMQP creds (ADR-017) | 🚧 active (→ v0.7.0) |
+| M8 — Observability & ops | Prometheus metrics, `request_id` tracing, probes, chaos SLO; plus broker-side DLQ (ADR-016) and env-only AMQP creds (ADR-017) | ✅ done (v0.7.0; patches v0.7.1/v0.7.2) |
 | M9 — Signal breadth, quality & SDK ergonomics | Confidence/entropy, anti-tamper, new categories; SDK wrappers/consent | ⏳ planned |
 | M10 — Platform integration (auth/api_key) | Platform owns auth/api_key/tenant; ledger feeds platform matching | ⏳ planned |
 

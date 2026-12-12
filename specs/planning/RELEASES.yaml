@@ -6,7 +6,7 @@ note: |
   core digest to every consumer (BUG-017). The path to v1.0.0 is defined in
   specs/planning/ROADMAP-v1.0.0.md: the next cut is v1.0.0 after hardening and
   platform integration.
-  The browser SDK is versioned independently: `1.0.0-rc.1` is live under the
+  The browser SDK is versioned independently: `1.0.0-rc.2` is live under the
   npm `next` dist-tag, and engine tags no longer publish npm.
   M7 was re-dated 2026-10-27 to Weeks 5–6 (Oct 27 – Nov 6) after the
   superseded Zig store work was removed, and shipped early on 2026-10-27.
@@ -27,6 +27,29 @@ releases:
       with `coreDigestHex` documented as the identity key. Live UAT showed an
       identical core digest across 1920×1080 and 1280×800. Engine suite
       587/587; SDK suite 31/31. No hashing semantics changed.
+
+  v0.7.1:
+    status: released
+    date: "2026-11-13"
+    epics: []
+    summary: |
+      Patch release closing the two actionable M8 review findings
+      (specs/planning/v0.7.1.md; PR #79 -> develop, PR #80 -> master).
+      R1: compose.yml moved the metrics/probe ports (9090 ingress, 9091
+      worker) from host-published `ports:` to `expose:` per ADR-014 section
+      4, with a new compose.override.yml publishing them on 127.0.0.1 for
+      local development only. R2: ingress readiness no longer trusts a
+      dead-but-connected worker — time-gated (~2s) health tick, 30s
+      readiness TTL (`--readiness-ttl-ms`, default 30000) with
+      drop-and-reconnect of idle-stale connections, and per-slot probe
+      backoff (5s doubling to a 60s cap); `/readyz` and
+      `fpkg_ingress_worker_pool_healthy` now drop within the TTL of a
+      worker death. Regression coverage: pool tests, compose-surface
+      tests, /readyz-drops-after-worker-death e2e. Engine suite 587/587.
+      The engine tag did not publish npm (the release workflow's publish
+      step lacked the version-differ guard and failed; PR #81 added it and
+      the tag was deliberately not re-moved — SDK publishing stays
+      independent via the manual SDK Publish workflow).
 
   v0.7.0:
     status: released

@@ -63,6 +63,8 @@ ingress:
 ingress start --listen=host:port --worker=host:port [--worker=...]
                [--max-body=bytes] [--log-level=level]
                [--log-format=text|json]
+               [--metrics-listen=host:port|off]
+               [--readiness-ttl-ms=ms]
 
 ingress version
 ingress help
@@ -75,6 +77,8 @@ ingress help
 | `--max-body` | `1048576` (1 MiB) | POST body cap in bytes; requests above it get `413`. Far below the 16 MiB FPKG cap and comfortably above a real package. |
 | `--log-level` | `info` | `err` \| `warn` \| `info` \| `debug`. |
 | `--log-format` | `text` | `text` \| `json`. |
+| `--metrics-listen` | `:9090` | Metrics + readiness listener (`/metrics`, `/readyz`); never the HTTP port. `off` disables the surface. See [Monitoring](/docs/operating/monitoring/). |
+| `--readiness-ttl-ms` | `30000` | How long a pooled worker connection counts as proof of liveness. `/readyz` lags a dead worker by at most this plus one health tick (~2 s). Lower it when a rollout needs `/readyz` to react faster. |
 
 At least one worker must be reachable or the ingress refuses to start
 (`no workers (pass --worker=host:port or set FPKG_WORKERS)`).
@@ -88,6 +92,9 @@ Flags win over environment variables, which win over defaults.
 | `FPKG_WORKERS` | repeated `--worker` | Comma-separated `host:port` list, e.g. `worker1:8080,worker2:8080`. Read when no `--worker` is given. |
 | `FPKG_LOG_LEVEL` | `--log-level` | `err` \| `warn` \| `info` \| `debug`. |
 | `FPKG_LOG_FORMAT` | `--log-format` | `text` \| `json`. |
+| `FPKG_HMAC_SECRET` | — | When set (≥ 32 characters), **every** POST must be HMAC-signed — see [Request authentication](#request-authentication-hmac). Unset = authentication off (the ingress trusts the network). |
+| `FPKG_HMAC_SECRET_PREVIOUS` | — | Previous secret, also accepted during rotation. |
+| `FPKG_HMAC_WINDOW_MS` | `300000` | Freshness/replay window in ms (accepted range 1000–3600000). |
 
 Example — point the ingress at three workers purely through the environment:
 
@@ -96,6 +103,55 @@ export FPKG_WORKERS=worker1:8080,worker2:8080,worker3:8080
 export FPKG_LOG_LEVEL=debug
 ./zig-out/bin/ingress start --listen=0.0.0.0:8080
 ```
+
+## Request authentication (HMAC)
+
+Authentication is **off unless `FPKG_HMAC_SECRET` is set**. Unset, the
+ingress trusts the network (D-v1-2) and accepts unsigned POSTs. Set — to a
+secret of at least 32 characters, or startup exits rather than running
+weakened — and every POST must prove possession of the secret, fail-closed:
+unsigned or malformed requests are rejected *before* the body is framed.
+
+The browser SDK cannot hold a secret, so enabling this obliges callers to
+sign server-side — the platform gateway or a trusted edge in front of the
+SDK, never the browser itself.
+
+Each signed request carries three headers:
+
+| Header | Value |
+| ------ | ----- |
+| `x-fpkg-collected-at` | Epoch milliseconds, decimal. |
+| `x-fpkg-nonce` | 16–64 lowercase hex characters, **fresh per attempt** (a retry with the same body needs a new nonce). |
+| `x-fpkg-signature` | `hmac-sha256=<64 lowercase hex chars>` — HMAC-SHA256 over the canonical string below. |
+
+The signed string binds timestamp, nonce, and body, so a captured signature
+cannot be re-aimed at a different body or timestamp:
+
+```text
+fpkg-hmac-v1\n<collected_at>\n<nonce>\n<sha256(body) as lowercase hex>
+```
+
+Rejections (fixed reason strings; nothing derived from the request is
+echoed back, and secrets/nonces are never logged):
+
+| Case | Status |
+| ---- | ------ |
+| Missing or malformed signature headers | `401` |
+| Timestamp outside the window — older than the window, or future-dated beyond it (`FPKG_HMAC_WINDOW_MS`, default 300000 ms = 5 min, past or future; checked before the MAC) | `401` |
+| Invalid signature | `401` |
+| Replayed nonce (a valid request's nonce is remembered for the window) | `409` |
+| Replay cache exhausted (65 536 slots; expired entries are compacted, live nonces are never evicted) | `503` |
+
+Verification is fail-closed and the MAC comparison is constant-time against
+every accepted key, so rotation does not leak which key matched. The cache
+is per ingress process: a nonce is only spent on the instance that saw it,
+so multi-instance deployments either accept that or pin a client to an
+instance at the proxy.
+
+**Rotation:** set the new key as `FPKG_HMAC_SECRET` and the old one as
+`FPKG_HMAC_SECRET_PREVIOUS`, roll the signers, then unset the previous key
+after one window has elapsed. Both keys share one nonce space, so rotation
+opens no replay hole.
 
 ## Multiple workers (load balancing)
 

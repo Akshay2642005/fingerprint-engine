@@ -67,6 +67,72 @@ everything else. For a production footprint, `info` plus `json` is the
 recommended baseline: it includes all flow lines below without the
 frame-detail noise.
 
+## Metrics and readiness probes
+
+Beyond logs, both executables expose a Prometheus text-format endpoint and
+a readiness probe on a **dedicated port** — never the ingress HTTP port or
+the worker FPKG port (ADR-014):
+
+| Component | Metrics + probe port | Flag | Disable |
+| --------- | -------------------- | ---- | ------- |
+| ingress | `:9090` | `--metrics-listen=host:port` | `--metrics-listen=off` |
+| worker | `:9091` | `--metrics-listen=host:port` | `--metrics-listen=off` |
+
+Enabled by default so a deployment cannot silently have no observability;
+`off` is explicit and logged at startup. The listener runs on its own
+thread over an atomic, comptime-declared registry (no dynamic label
+cardinality — label values are compile-time enums), so a slow scrape can
+never stall request serving.
+
+| Endpoint | Response |
+| -------- | -------- |
+| `GET /metrics` | `200`, `text/plain; version=0.0.4` |
+| `GET /readyz` | `200` `{"ready":true,...}` or `503` naming the failing dependency |
+| anything else / non-`GET` | `404` / `405` with `Allow: GET` |
+
+**Treat these ports as network-internal.** They are unauthenticated by
+design and reveal traffic rates, rejection spikes, and worker health. In
+`compose.yml` they are declared with `expose:`, never published to a host
+interface; `compose.override.yml` publishes them on loopback
+(`127.0.0.1:9090` / `127.0.0.1:9091`) for local development only (ADR-014
+§4). Never bind them beyond your private network without putting something
+authenticating in front.
+
+### Liveness is not readiness
+
+- **`/healthz`** (ingress, API port) — liveness: the process is up. It never
+  checks dependencies, so a failing dependency cannot restart-loop a healthy
+  process.
+- **`/readyz`** (both components, metrics port) — readiness: this instance
+  can serve traffic *now*.
+  - *Ingress:* at least one pooled worker is reachable.
+    `fpkg_ingress_worker_pool_healthy` mirrors the count. Reachability is
+    re-probed by a time-gated health tick (~2 s) that runs whether or not
+    requests arrive; on each tick, connections idle longer than the
+    **readiness TTL** (`--readiness-ttl-ms`, default `30000` = 3 × the 10 s
+    frame deadline) are dropped and re-connected — a socket to a worker that
+    died while connected still looks alive at kernel level, so `/readyz`
+    lags a worker death by at most the TTL plus one health tick. Failed
+    probes back off per slot (5 s doubling to a 60 s cap). Note the limit:
+    a successful probe proves the worker's *kernel is listening*, not that
+    a wedged worker replies.
+  - *Worker:* with `--publish=amqp`, the AMQP link is up
+    (`fpkg_worker_amqp_connected`); with `--publish=none` the worker is
+    ready as soon as it is listening.
+
+Signals worth alerting on are mostly already-exported series:
+`fpkg_ingress_ready == 0`, `fpkg_worker_amqp_connected == 0`, growth in
+`fpkg_worker_publish_total{result=~"dlq.*"}` (dead-lettered events,
+ADR-016 — unroutable replies are republished to the DLX exactly once and
+counted, never silently dropped), rejection spikes in
+`fpkg_ingress_auth_rejections_total{reason="replayed"}`, and p99 latency
+from `fpkg_ingress_request_duration_seconds`. Full catalog, buckets, and
+example scrape config: `specs/architecture/observability.md` in the
+repository. Every collection log line also carries the `request_id` minted
+or honoured at the ingress (ADR-015), and published AMQP frames carry it in
+their message headers, so a scrape, a log line, and a broker event can be
+correlated without putting ids in metric labels.
+
 ## Flow logging: the pipeline as a trace
 
 Each hop publishes lifecycle lines at `info` (visible at the default level),
@@ -219,6 +285,10 @@ For a production deployment:
   `warn: ingress: integrity mismatch`, and any worker exit (protocol
   violations are fatal by design, and the supervisor restarts the
   container—that restart should be visible).
+- Probe `/readyz` on both metrics ports (`:9090` ingress, `:9091` worker)
+  and alert on sustained non-ready; scrape `/metrics` and alert on
+  `fpkg_worker_amqp_connected == 0` and DLQ publish counters (see
+  [Metrics and readiness probes](#metrics-and-readiness-probes) above).
 - Grabber queue-depth: poll `fingerprint.dlq` depth in the RabbitMQ
   management API and alert on a sustained non-zero depth; then drain per the
   section above.
