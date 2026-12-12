@@ -74,14 +74,14 @@ services:
       - "8081:8080"
     environment:
       - FPKG_LOG_LEVEL=info
+      - FPKG_AMQP_USER=guest
+      - FPKG_AMQP_PASSWORD=guest
     command:
       - "start"
       - "--transport=tcp"
       - "--listen=0.0.0.0:8080"
       - "--publish=amqp"
       - "--amqp-address=rabbitmq:5672"
-      - "--amqp-user=guest"
-      - "--amqp-password=guest"
     depends_on:
       - rabbitmq
 
@@ -114,8 +114,10 @@ source while production pulls the released artifacts.
 
 - `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` — the `guest/guest` pair
   is the standard RabbitMQ development default. Production deployments must
-  override these and mirror them in the worker's `--amqp-user` /
-  `--amqp-password` flags.
+  override these and mirror them in the worker's `FPKG_AMQP_USER` /
+  `FPKG_AMQP_PASSWORD` environment variables (ADR-017). The legacy
+  `--amqp-user` / `--amqp-password` flags are deprecated — the env vars win
+  when both are set — and are removed at stable 1.0.0.
 - `FPKG_LOG_LEVEL` — `err | warn | info | debug`; the worker and ingress
   honor it when no `--log-level` flag is given.
 - `FPKG_LOG_FORMAT` — `text | json`; `json` for log aggregators.
@@ -165,8 +167,8 @@ Extract a Linux tarball on a server and run, for example:
 
 ```bash
 tar xzf fingerprint-0.4.1-x86_64-linux-musl.tar.gz
-./worker start --transport=tcp --listen=0.0.0.0:8080 \
-  --publish=amqp --amqp-address=rabbitmq:5672 --amqp-user=... --amqp-password=...
+FPKG_AMQP_USER=... FPKG_AMQP_PASSWORD=... ./worker start --transport=tcp \
+  --listen=0.0.0.0:8080 --publish=amqp --amqp-address=rabbitmq:5672
 ```
 
 The combined `fingerprint` binary dispatches `worker`/`ingress` subcommands

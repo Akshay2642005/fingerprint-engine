@@ -88,14 +88,15 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+    environment:
+      - FPKG_AMQP_USER=guest
+      - FPKG_AMQP_PASSWORD=guest
     command: >-
       worker start
       --transport=tcp
       --listen=0.0.0.0:8080
       --publish=amqp
       --amqp-address=rabbitmq:5672
-      --amqp-user=guest
-      --amqp-password=guest
       --amqp-vhost=/
     ports:
       - "8080:8080"      # FPKG TCP transport (ingress → worker)
@@ -123,6 +124,14 @@ networks:
 
 A few things to call out about this file:
 
+- **Broker credentials come from the environment** (`FPKG_AMQP_USER` /
+  `FPKG_AMQP_PASSWORD`, ADR-017) — never from command-line flags, which are
+  visible in process listings. The `guest`/`guest` values above are the
+  local-development default shipped by the RabbitMQ image; production
+  deployments supply real credentials from a secret store or compose `.env`
+  and mirror them in `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS`.
+  The legacy `--amqp-user` / `--amqp-password` flags are deprecated (the
+  env vars win when both are set) and are removed at stable 1.0.0.
 - **Worker `--publish=amqp`** connects to `rabbitmq:5672` by container name.
   The `depends_on` with `condition: service_healthy` waits for RabbitMQ to
   pass its `healthcheck` before the worker starts, avoiding a race where the

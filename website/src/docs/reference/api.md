@@ -258,11 +258,15 @@ Deterministic worker executable. Usage:
 ```
 worker start --transport=loopback|tcp [--listen=host:port]
              [--publish=none|amqp]
-             [--amqp-address=host:port] [--amqp-user=user]
-             [--amqp-password=pass] [--amqp-vhost=vhost]
+             [--amqp-address=host:port] [--amqp-vhost=vhost]
 worker version
 worker help
 ```
+
+Broker credentials are supplied through the `FPKG_AMQP_USER` /
+`FPKG_AMQP_PASSWORD` environment variables (ADR-017); the legacy
+`--amqp-user` / `--amqp-password` flags are deprecated (the env vars win
+when both are set) and removed at stable 1.0.0.
 
 Inbound message types map to engine operations (`signal_package` → `hash` is
 the canonical path); replies are FPKG frames whose payload is
