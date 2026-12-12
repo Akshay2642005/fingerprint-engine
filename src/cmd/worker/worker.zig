@@ -152,9 +152,8 @@ pub const usage =
     \\                successful signal package also publishes one
     \\                `collection_event` (result.collection-event) carrying the
     \\                ADR-013 envelope, so a ledger can store one row per
-    \\                collection. Publish failures are logged and the frame
-    \\                dropped; the broker's persistence and the supervisor's
-    \\                restart policy cover the rest in v1.
+    \\                collection. Unroutable publishes are dead-lettered
+    \\                once (ADR-016); other failures are logged and counted.
     \\  --amqp-address  broker host:port (default 127.0.0.1:5672)
     \\  --amqp-user     broker user name (default guest)
     \\  --amqp-password  broker password (default guest)
@@ -443,8 +442,9 @@ fn peerGone(err: anyerror) bool {
 /// resets after every frame (no state carries across requests). When a
 /// publisher is configured, every reply frame is also published to the
 /// broker, and every successful collection additionally publishes one
-/// `collection_event` envelope (ADR-013); publish failures are logged and the
-/// frame dropped (v1 policy, documented in the CLI usage).
+/// `collection_event` envelope (ADR-013). Both publishes share the ADR-016
+/// dead-letter path (story e13s02): unroutable frames dead-letter exactly
+/// once; other failures are logged, counted, and mark the link down.
 fn serve(
     comptime Transport: type,
     t: *Transport,
@@ -545,29 +545,18 @@ fn serve(
                     },
                 );
             }
-            const published = blk: {
-                p.publish_replyWithRequestId(reply, request_id) catch |err| {
-                    // ADR-016: handle unroutable messages by republishing to DLQ
-                    if (err == error.Unroutable) {
-                        registry.publish_total.inc(.{ .result = .unroutable });
-                        p.republishToDlq(reply, request_id) catch |dlq_err| {
-                            registry.publish_total.inc(.{ .result = .dlq_failed });
-                            log.worker.warn("worker: DLQ republish failed: {s}", .{@errorName(dlq_err)});
-                            break :blk false;
-                        };
-                        registry.publish_total.inc(.{ .result = .dlq });
-                        log.worker.warn("worker: message unroutable, republished to DLQ", .{});
-                        break :blk true;
-                    }
-                    p.markDisconnected();
-                    registry.amqp_connected.set(0);
-                    registry.publish_total.inc(.{ .result = .failed });
-                    log.worker.warn("worker: publish dropped: {s}", .{@errorName(err)});
-                    break :blk false;
-                };
-                registry.publish_total.inc(.{ .result = .acked });
-                break :blk true;
-            };
+            // ADR-016 §3 (story e13s02): replies and envelopes share one
+            // publish-with-dead-letter path, so neither outbound frame can
+            // vanish silently (specs/quality/m8-slo.md: zero silent drops).
+            const outcome = publishWithDlq(
+                adapter.amqp_publisher.Publisher,
+                p,
+                reply,
+                request_id,
+                registry,
+                "publish",
+            );
+            const published = outcome == .acked or outcome == .dead_lettered;
             if (published) log.worker.info("worker: publish confirmed request_id={s}", .{request_id});
 
             // ADR-013 §1: one extra out-of-band frame per successful
@@ -575,7 +564,15 @@ fn serve(
             // built from the same package the reply was, after the reply is
             // published, so a slow/expensive envelope can never delay or
             // change the browser's reply (which was already written above).
-            if (published) publishCollectionEvent(frame, reply, a, p, request_id, registry);
+            if (published) publishCollectionEvent(
+                adapter.amqp_publisher.Publisher,
+                frame,
+                reply,
+                a,
+                p,
+                request_id,
+                registry,
+            );
         }
         t.ack(frame);
         _ = arena.reset(.retain_capacity);
@@ -594,16 +591,58 @@ fn requestIdForFrame(frame: []const u8, allocator: std.mem.Allocator) ![]const u
     return id;
 }
 
+/// Outcome of one outbound publish attempt (`publishWithDlq`).
+pub const PublishOutcome = enum { acked, dead_lettered, failed };
+
+/// Publishes one outbound frame and dead-letters it exactly once when the
+/// broker returns it unroutable (ADR-016 §3, story e13s02). Shared by the
+/// reply and `collection_event` envelope paths so neither can silently drop
+/// an unroutable frame (specs/quality/m8-slo.md: zero silent drops).
+/// `dropped_label` names the frame in the generic-failure warn; the DLQ
+/// lines are identical for both paths. A non-unroutable failure also marks
+/// the publisher disconnected so the next frame reconnects (ADR-016 §4).
+pub fn publishWithDlq(
+    comptime Publisher: type,
+    publisher: *Publisher,
+    frame: []const u8,
+    request_id: []const u8,
+    registry: *metrics.Metrics,
+    dropped_label: []const u8,
+) PublishOutcome {
+    publisher.publish_replyWithRequestId(frame, request_id) catch |err| {
+        if (err == error.Unroutable) {
+            registry.publish_total.inc(.{ .result = .unroutable });
+            publisher.republishToDlq(frame, request_id) catch |dlq_err| {
+                registry.publish_total.inc(.{ .result = .dlq_failed });
+                log.worker.warn("worker: DLQ republish failed: {s}", .{@errorName(dlq_err)});
+                return .failed;
+            };
+            registry.publish_total.inc(.{ .result = .dlq });
+            log.worker.warn("worker: message unroutable, republished to DLQ", .{});
+            return .dead_lettered;
+        }
+        publisher.markDisconnected();
+        registry.amqp_connected.set(0);
+        registry.publish_total.inc(.{ .result = .failed });
+        log.worker.warn("worker: {s} dropped: {s}", .{ dropped_label, @errorName(err) });
+        return .failed;
+    };
+    registry.publish_total.inc(.{ .result = .acked });
+    return .acked;
+}
+
 /// Builds and publishes the collection envelope for one request/reply pair.
 /// Non-collection frames and failed collections build nothing (returns
-/// silently); a build or publish failure is logged and dropped, exactly like
-/// the reply publish path — the ledger can fall back to the live fanout, and a
+/// silently); a build failure is logged and dropped. A publish failure goes
+/// through the same dead-letter path as the reply publish (ADR-016 §3,
+/// story e13s02) — the ledger can fall back to the live fanout, and a
 /// partial/truncated envelope would be worse than none (ADR-013 §1).
 fn publishCollectionEvent(
+    comptime Publisher: type,
     frame: []const u8,
     reply: []const u8,
     alloc: std.mem.Allocator,
-    publisher: *adapter.amqp_publisher.Publisher,
+    publisher: *Publisher,
     request_id: []const u8,
     registry: *metrics.Metrics,
 ) void {
@@ -625,13 +664,20 @@ fn publishCollectionEvent(
             },
         );
     }
-    publisher.publish_replyWithRequestId(event_frame, request_id) catch |err| {
-        registry.publish_total.inc(.{ .result = .failed });
-        log.worker.warn("worker: collection event publish dropped: {s}", .{@errorName(err)});
-        return;
-    };
-    registry.publish_total.inc(.{ .result = .acked });
-    log.worker.info("worker: collection event confirmed", .{});
+    // ADR-016 §3 (story e13s02): an unroutable envelope dead-letters exactly
+    // once through the same shared path as the reply publish; only a broker
+    // ack earns the confirmed line.
+    const outcome = publishWithDlq(
+        Publisher,
+        publisher,
+        event_frame,
+        request_id,
+        registry,
+        "collection event publish",
+    );
+    if (outcome == .acked) {
+        log.worker.info("worker: collection event confirmed", .{});
+    }
 }
 
 fn start(options: StartOptions, alloc: std.mem.Allocator) !void {

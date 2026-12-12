@@ -353,6 +353,144 @@ test "worker: decodeReply rejects frames without a status byte" {
     try testing.expectError(error.Truncated, worker.decodeReply(frame));
 }
 
+// ── ADR-016 dead-letter path (story e13s02) ──────────────────────────
+
+/// Records publish/DLQ calls instead of talking to a broker, so the
+/// dead-letter branch is unit-testable without one (the sandbox blocks
+/// `listen()`, so the live-broker e2e remains the acceptance test).
+const StubPublisher = struct {
+    publish_behavior: enum { succeed, unroutable, broken } = .succeed,
+    dlq_fails: bool = false,
+    publish_calls: usize = 0,
+    dlq_calls: usize = 0,
+    disconnected: bool = false,
+    dlq_frame: []const u8 = "",
+    dlq_request_id: []const u8 = "",
+
+    pub fn publish_replyWithRequestId(
+        self: *StubPublisher,
+        frame: []const u8,
+        request_id: []const u8,
+    ) !void {
+        _ = frame;
+        _ = request_id;
+        self.publish_calls += 1;
+        if (self.publish_behavior == .unroutable) return error.Unroutable;
+        if (self.publish_behavior == .broken) return error.BrokenPipe;
+    }
+
+    pub fn republishToDlq(
+        self: *StubPublisher,
+        frame: []const u8,
+        request_id: []const u8,
+    ) !void {
+        self.dlq_calls += 1;
+        self.dlq_frame = frame;
+        self.dlq_request_id = request_id;
+        if (self.dlq_fails) return error.BrokenPipe;
+    }
+
+    pub fn markDisconnected(self: *StubPublisher) void {
+        self.disconnected = true;
+    }
+};
+
+test "worker: an unroutable envelope dead-letters exactly once (ADR-016, e13s02)" {
+    // The envelope publish shares publishWithDlq with the reply publish, so
+    // this stubbed call is the branch publishCollectionEvent takes on
+    // error.Unroutable (ADR-016 §3). Before e13s02 that path counted
+    // `failed`, logged, and dropped the frame — a silent drop.
+    var stub = StubPublisher{ .publish_behavior = .unroutable };
+    var registry = worker.metrics.Metrics{};
+    registry.amqp_connected.set(1);
+
+    const event_frame = "collection-event-frame";
+    const outcome = worker.publishWithDlq(
+        StubPublisher,
+        &stub,
+        event_frame,
+        "req-1",
+        &registry,
+        "collection event publish",
+    );
+
+    try testing.expectEqual(worker.PublishOutcome.dead_lettered, outcome);
+    try testing.expectEqual(@as(usize, 1), stub.publish_calls);
+    try testing.expectEqual(@as(usize, 1), stub.dlq_calls);
+    try testing.expectEqualStrings(event_frame, stub.dlq_frame);
+    try testing.expectEqualStrings("req-1", stub.dlq_request_id);
+    try testing.expectEqual(@as(u64, 1), registry.publish_total.get(.{ .result = .unroutable }));
+    try testing.expectEqual(@as(u64, 1), registry.publish_total.get(.{ .result = .dlq }));
+    try testing.expectEqual(@as(u64, 0), registry.publish_total.get(.{ .result = .acked }));
+    try testing.expectEqual(@as(u64, 0), registry.publish_total.get(.{ .result = .failed }));
+    try testing.expectEqual(@as(u64, 0), registry.publish_total.get(.{ .result = .dlq_failed }));
+    try testing.expect(!stub.disconnected);
+    try testing.expectEqual(@as(i64, 1), registry.amqp_connected.get());
+}
+
+test "worker: a failed DLQ republish is counted once and not retried (ADR-016, e13s02)" {
+    var stub = StubPublisher{ .publish_behavior = .unroutable, .dlq_fails = true };
+    var registry = worker.metrics.Metrics{};
+
+    const outcome = worker.publishWithDlq(
+        StubPublisher,
+        &stub,
+        "event-frame",
+        "req-2",
+        &registry,
+        "collection event publish",
+    );
+
+    try testing.expectEqual(worker.PublishOutcome.failed, outcome);
+    // Exactly once: ADR-016 §3 forbids a retry loop or a third attempt.
+    try testing.expectEqual(@as(usize, 1), stub.dlq_calls);
+    try testing.expectEqual(@as(u64, 1), registry.publish_total.get(.{ .result = .unroutable }));
+    try testing.expectEqual(@as(u64, 1), registry.publish_total.get(.{ .result = .dlq_failed }));
+    try testing.expectEqual(@as(u64, 0), registry.publish_total.get(.{ .result = .dlq }));
+    try testing.expect(!stub.disconnected);
+}
+
+test "worker: a non-unroutable failure never reaches the DLQ (ADR-016, e13s02)" {
+    var stub = StubPublisher{ .publish_behavior = .broken };
+    var registry = worker.metrics.Metrics{};
+    registry.amqp_connected.set(1);
+
+    const outcome = worker.publishWithDlq(
+        StubPublisher,
+        &stub,
+        "event-frame",
+        "req-3",
+        &registry,
+        "collection event publish",
+    );
+
+    try testing.expectEqual(worker.PublishOutcome.failed, outcome);
+    try testing.expectEqual(@as(usize, 0), stub.dlq_calls);
+    try testing.expectEqual(@as(u64, 1), registry.publish_total.get(.{ .result = .failed }));
+    // A broken link is marked down so the next frame reconnects (ADR-016 §4).
+    try testing.expect(stub.disconnected);
+    try testing.expectEqual(@as(i64, 0), registry.amqp_connected.get());
+}
+
+test "worker: an acked publish counts acked and never touches the DLQ (ADR-016, e13s02)" {
+    var stub = StubPublisher{};
+    var registry = worker.metrics.Metrics{};
+
+    const outcome = worker.publishWithDlq(
+        StubPublisher,
+        &stub,
+        "reply-frame",
+        "req-4",
+        &registry,
+        "publish",
+    );
+
+    try testing.expectEqual(worker.PublishOutcome.acked, outcome);
+    try testing.expectEqual(@as(usize, 0), stub.dlq_calls);
+    try testing.expectEqual(@as(u64, 1), registry.publish_total.get(.{ .result = .acked }));
+    try testing.expect(!stub.disconnected);
+}
+
 fn makeSignalPackage() ![]u8 {
     const fp = model.Fingerprint{
         .metadata = .{
