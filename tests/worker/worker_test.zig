@@ -491,6 +491,73 @@ test "worker: an acked publish counts acked and never touches the DLQ (ADR-016, 
     try testing.expect(!stub.disconnected);
 }
 
+// ── ADR-017 credential sourcing (story e13s03) ───────────────────────
+
+test "worker: resolveCredentials rejects a half-pair env credential (ADR-017, e13s03)" {
+    // ADR-017 §1: exactly one env var set must fail startup, never pair a
+    // configured user with a default password (or vice versa).
+    try testing.expectError(
+        error.HalfPairCredentials,
+        worker.resolveCredentials("alice", null, "guest", "guest"),
+    );
+    try testing.expectError(
+        error.HalfPairCredentials,
+        worker.resolveCredentials(null, "s3cret", "guest", "guest"),
+    );
+    // An empty env value counts as unset, so ("alice", "") is a half-pair.
+    try testing.expectError(
+        error.HalfPairCredentials,
+        worker.resolveCredentials("alice", "", "guest", "guest"),
+    );
+}
+
+test "worker: resolveCredentials prefers env over flags (ADR-017, e13s03)" {
+    const resolved = try worker.resolveCredentials("alice", "s3cret", "bob", "hunter2");
+    try testing.expectEqualStrings("alice", resolved.user);
+    try testing.expectEqualStrings("s3cret", resolved.password);
+    try testing.expect(resolved.from_env);
+    try testing.expect(resolved.flag_ignored);
+    try testing.expect(!resolved.flag_deprecated);
+    try testing.expect(!resolved.using_guest_default);
+
+    // Flags equal to the env values, or still at the guest default, are
+    // not "ignored" — there is nothing to warn about.
+    const same = try worker.resolveCredentials("alice", "s3cret", "alice", "s3cret");
+    try testing.expect(!same.flag_ignored);
+    const defaults = try worker.resolveCredentials("alice", "s3cret", "guest", "guest");
+    try testing.expect(!defaults.flag_ignored);
+}
+
+test "worker: resolveCredentials falls back to deprecated flags (ADR-017, e13s03)" {
+    const resolved = try worker.resolveCredentials(null, null, "alice", "s3cret");
+    try testing.expectEqualStrings("alice", resolved.user);
+    try testing.expectEqualStrings("s3cret", resolved.password);
+    try testing.expect(!resolved.from_env);
+    try testing.expect(!resolved.flag_ignored);
+    try testing.expect(resolved.flag_deprecated);
+    try testing.expect(!resolved.using_guest_default);
+
+    // Empty env values count as unset on both sides.
+    const empty_env = try worker.resolveCredentials("", "", "alice", "s3cret");
+    try testing.expect(!empty_env.from_env);
+    try testing.expect(empty_env.flag_deprecated);
+}
+
+test "worker: resolveCredentials flags the guest default for a loud warn (ADR-017, e13s03)" {
+    // Absent both env vars and both flags, startup warns loudly
+    // (ADR-017 §1) — this predicate is what drives that warning.
+    const resolved = try worker.resolveCredentials(null, null, "guest", "guest");
+    try testing.expectEqualStrings("guest", resolved.user);
+    try testing.expectEqualStrings("guest", resolved.password);
+    try testing.expect(resolved.using_guest_default);
+    try testing.expect(!resolved.flag_deprecated);
+
+    // Explicit guest/guest via env (the compose default) warns too.
+    const via_env = try worker.resolveCredentials("guest", "guest", "guest", "guest");
+    try testing.expect(via_env.from_env);
+    try testing.expect(via_env.using_guest_default);
+}
+
 fn makeSignalPackage() ![]u8 {
     const fp = model.Fingerprint{
         .metadata = .{

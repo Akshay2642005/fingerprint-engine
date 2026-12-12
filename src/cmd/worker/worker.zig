@@ -99,8 +99,9 @@ pub const StartOptions = struct {
     idle_timeout_ms: u64 = 30_000,
     /// Broker host:port for --publish=amqp.
     amqp_address: []const u8 = "127.0.0.1:5672",
-    // D-5: guest/guest is the standard RabbitMQ development default.
-    // Production deployments MUST override via CLI flags or env vars.
+    // ADR-017 (story e13s03): FPKG_AMQP_USER/FPKG_AMQP_PASSWORD env vars
+    // win over these deprecated flags (removed at stable 1.0.0). Absent
+    // both, guest/guest is the development default and startup warns.
     amqp_user: []const u8 = "guest",
     amqp_password: []const u8 = "guest",
     amqp_vhost: []const u8 = "/",
@@ -155,8 +156,10 @@ pub const usage =
     \\                collection. Unroutable publishes are dead-lettered
     \\                once (ADR-016); other failures are logged and counted.
     \\  --amqp-address  broker host:port (default 127.0.0.1:5672)
-    \\  --amqp-user     broker user name (default guest)
-    \\  --amqp-password  broker password (default guest)
+    \\  --amqp-user     broker user name (default guest; deprecated,
+    \\                FPKG_AMQP_USER env var wins)
+    \\  --amqp-password  broker password (default guest; deprecated,
+    \\                FPKG_AMQP_PASSWORD env var wins)
     \\  --amqp-vhost     broker virtual host (default /)
     \\  --log-level   log verbosity: debug|info|warn|err (default info;
     \\                FPKG_LOG_LEVEL overrides the default, the flag wins)
@@ -685,10 +688,44 @@ fn start(options: StartOptions, alloc: std.mem.Allocator) !void {
     // (specs/architecture/logging.md). Applied before any message is logged.
     log.initFromEnv(alloc, options.log_level, options.log_format);
 
-    // ADR-017: env-only AMQP credentials. FPKG_AMQP_USER/FPKG_AMQP_PASSWORD
-    // take precedence over deprecated CLI flags.
-    const amqp_user = readEnvCredential("FPKG_AMQP_USER", options.amqp_user);
-    const amqp_password = readEnvCredential("FPKG_AMQP_PASSWORD", options.amqp_password);
+    // ADR-017 (story e13s03): env-first AMQP credentials. A half-pair env
+    // fails startup; deprecated flags only warn. The password value and
+    // its length are never logged (ADR-017 §1).
+    const credentials = resolveCredentials(
+        std.posix.getenv("FPKG_AMQP_USER"),
+        std.posix.getenv("FPKG_AMQP_PASSWORD"),
+        options.amqp_user,
+        options.amqp_password,
+    ) catch {
+        log.worker.err(
+            "worker: FPKG_AMQP_USER and FPKG_AMQP_PASSWORD must both be set " ++
+                "(half-pair AMQP credential)",
+            .{},
+        );
+        std.process.exit(1);
+    };
+    if (credentials.flag_ignored) {
+        log.worker.warn(
+            "worker: --amqp-user/--amqp-password flags ignored (env vars take precedence)",
+            .{},
+        );
+    }
+    if (credentials.flag_deprecated) {
+        log.worker.warn(
+            "worker: --amqp-user/--amqp-password are deprecated; " ++
+                "use FPKG_AMQP_USER/FPKG_AMQP_PASSWORD env vars instead",
+            .{},
+        );
+    }
+    if (credentials.using_guest_default) {
+        log.worker.warn(
+            "worker: using default guest/guest AMQP credentials (development only); " ++
+                "set FPKG_AMQP_USER and FPKG_AMQP_PASSWORD",
+            .{},
+        );
+    }
+    const amqp_user = credentials.user;
+    const amqp_password = credentials.password;
 
     // ADR-014 §2: the registry is process-scoped and atomic; the scrape thread
     // reads it while the serve loop writes. Created before the publisher so the
@@ -858,22 +895,66 @@ fn splitHostPort(listen: []const u8) !struct { []const u8, u16 } {
     return .{ host, port };
 }
 
-/// Reads an AMQP credential from the environment, with CLI fallback and
-/// deprecation warning (ADR-017). The env var wins if both are set.
-fn readEnvCredential(env_var: []const u8, cli_value: []const u8) []const u8 {
-    const env_val = std.posix.getenv(env_var) orelse "";
-    if (env_val.len > 0) {
-        // Env var set: warn if CLI flag was also present (env wins)
-        if (!std.mem.eql(u8, cli_value, "guest") and !std.mem.eql(u8, cli_value, env_val)) {
-            log.worker.warn("worker: --amqp-user/--amqp-password flags ignored (env vars take precedence)", .{});
-        }
-        return env_val;
+/// Resolved AMQP credentials and how they were sourced (ADR-017).
+pub const Credentials = struct {
+    user: []const u8,
+    password: []const u8,
+    /// Both credentials came from FPKG_AMQP_USER/FPKG_AMQP_PASSWORD.
+    from_env: bool,
+    /// A non-default CLI flag lost to the env var (ADR-017 §2).
+    flag_ignored: bool,
+    /// The deprecated CLI flags supplied the credentials (ADR-017 §2).
+    flag_deprecated: bool,
+    /// The resolved pair is guest/guest, the development default (ADR-017 §1).
+    using_guest_default: bool,
+};
+
+/// Resolves AMQP credentials from env and CLI values (ADR-017, story
+/// e13s03). Pure: the caller owns env lookup, logging, and exit policy.
+/// Both env vars set (non-empty) -> env wins. Exactly one set ->
+/// error.HalfPairCredentials. Neither -> the CLI values, which default to
+/// guest/guest. The warn predicates ride along so startup logs each at
+/// most once.
+pub fn resolveCredentials(
+    env_user: ?[]const u8,
+    env_password: ?[]const u8,
+    cli_user: []const u8,
+    cli_password: []const u8,
+) error{HalfPairCredentials}!Credentials {
+    const user_set = env_user != null and env_user.?.len > 0;
+    const password_set = env_password != null and env_password.?.len > 0;
+    if (user_set != password_set) return error.HalfPairCredentials;
+    if (user_set) {
+        return .{
+            .user = env_user.?,
+            .password = env_password.?,
+            .from_env = true,
+            .flag_ignored = cliFlagIgnored(cli_user, env_user.?) or
+                cliFlagIgnored(cli_password, env_password.?),
+            .flag_deprecated = false,
+            .using_guest_default = isGuest(env_user.?) and isGuest(env_password.?),
+        };
     }
-    // No env var: use CLI value (deprecation warning if not default)
-    if (!std.mem.eql(u8, cli_value, "guest")) {
-        log.worker.warn("worker: --amqp-user/--amqp-password are deprecated; use FPKG_AMQP_USER/FPKG_AMQP_PASSWORD env vars instead", .{});
-    }
-    return cli_value;
+    return .{
+        .user = cli_user,
+        .password = cli_password,
+        .from_env = false,
+        .flag_ignored = false,
+        .flag_deprecated = !isGuest(cli_user) or !isGuest(cli_password),
+        .using_guest_default = isGuest(cli_user) and isGuest(cli_password),
+    };
+}
+
+fn isGuest(value: []const u8) bool {
+    return std.mem.eql(u8, value, "guest");
+}
+
+/// True when a CLI flag value is a non-default override the env var beat
+/// (ADR-017 §2). `guest` is the compiled-in default, so it cannot prove a
+/// flag was passed; an explicit `--amqp-user=guest` is indistinguishable
+/// from the default and never warns.
+fn cliFlagIgnored(cli_value: []const u8, env_value: []const u8) bool {
+    return !isGuest(cli_value) and !std.mem.eql(u8, cli_value, env_value);
 }
 
 pub fn main() !void {
