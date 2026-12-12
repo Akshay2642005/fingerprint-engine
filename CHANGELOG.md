@@ -7,8 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-12
+
+> Pre-release — engine only. The browser SDK stays at `1.0.0-rc.2` on npm
+> `@next`; this tag does not publish npm (the release pipeline's
+> version-differ guard skips the publish step), and GHCR `:latest` stays on
+> the last stable tag.
+
+### Fixed
+
+- **AMQP push consumer no longer aborts on early deliveries (BUG-018).**
+  With publisher confirms always on, a `basic.deliver` routed to a
+  same-channel consumer could arrive while the client awaited the publish
+  confirm, and the client terminated with `Unexpected basic.deliver (no
+  active consumer)`. Early deliveries are now stashed and handed to the
+  next `consume_next()` call. CI never caught this because no workflow
+  provides a broker; the live-broker e2e now passes with a broker present.
+- **Unroutable `collection_event` envelopes dead-letter instead of dropping.**
+  The envelope publish now shares the ADR-016 `publishWithDlq` path with the
+  reply publish: exactly one DLX republish, `unroutable`/`dlq`/`dlq_failed`
+  counters, no silent drops (e13s02).
+
 ### Changed
 
+- **ADR-017 credential follow-through completed.** Setting only one of
+  `FPKG_AMQP_USER`/`FPKG_AMQP_PASSWORD` fails startup; the `guest`/`guest`
+  development default now warns loudly; `.env.example` added, `.env`
+  gitignored, and `compose.yml` interpolates `${FPKG_AMQP_USER:-guest}` /
+  `${FPKG_AMQP_PASSWORD:-guest}` (e13s03). The deprecated
+  `--amqp-user`/`--amqp-password` flags remain through the RC and are
+  removed at stable 1.0.0.
 - Browser SDK published as `@akshay2642005/fingerprint-sdk@1.0.0-rc.2`. The
   release carries the v0.7.2 API addition: `WorkerReply` now exposes
   `coreDigestHex`, `coreFeatureCount` and `coreVersion` from the 72-byte v2
