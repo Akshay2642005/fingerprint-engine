@@ -3,8 +3,8 @@ active_epic_id: null
 active_story_id: null
 active_bug_id: null
 release:
-  target_version: 1.0.0
-  last_tag: v0.7.2
+  target_version: 1.0.0-rc.2
+  last_tag: v1.0.0-rc.1
   last_publish: "npm @akshay2642005/fingerprint-sdk@1.0.0-rc.2 (@next)"
   next_target: 1.0.0
 epic_cycle:
@@ -16,17 +16,17 @@ bug_cycle:
   completed_steps: [1, 2, 3, 4, 5]
 git:
   branch: develop
-  hash: 360d4d6
+  hash: e9f3e03
   base: develop
 testing:
-  total_tests: 587
-  unit: 560
+  total_tests: 599
+  unit: 572
   integration: 27
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "SDK 1.0.0-rc.2 published to npm @next; v1.0.0-rc.1 hardening plan written (specs/planning/v1.0.0-rc.1.md); workers dispatched for T1-T3/T5-T6"
+  last_step_completed: "v1.0.0-rc.1 released to master (PR #85/#86, tag v1.0.0-rc.1, prerelease artifacts verified); engine synced to 1.0.0-rc.2 with the SDK for the synced rc.2 cut"
   open_decisions:
-    - "Cut engine v1.0.0-rc.1 (engine-only; SDK stays 1.0.0-rc.2), then bump develop to 1.0.0-rc.2 — never tag v1.0.0-rc.2"
-    - "T4 release.yml pre-release guards ride the release branch unless vetoed before tagging"
+    - "Release synced v1.0.0-rc.2 (user decision): tag version equals SDK package version, so the npm step takes the already-published skip path"
+    - "After rc.2: docs sync pass reconciling README/website/specs bookkeeping against specs/ and the merged rc.2 reality"
   next_skill: kickoff-branch
