@@ -25,8 +25,9 @@ testing:
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "Stable v1.0.0 shipped to master (PR #92, tag v1.0.0 on 3171226, run 48964983561): full GitHub release, GHCR :latest moved to 1.0.0, SDK published to npm latest with provenance"
+  last_step_completed: "Stable v1.0.0 shipped (PR #92, run 48964983561) + post-1.0 exploration synthesised in specs/planning/POST-1.0.0-ROADMAP.md (deepen candidates D1-D9, semver lanes, TigerBeetle adoption map, D-v1-3 licence erratum)"
   open_decisions:
-    - "Post-1.0 roadmap: M7.1 identity anchoring (platform), M9 signal breadth/SDK ergonomics, M10 platform integration — all post-1.0 by locked decision"
-    - "Follow-up: add a RabbitMQ services job to CI so the AMQP push-consumer e2e stops passing vacuously without a broker"
-  next_skill: survey-context
+    - "Pick a deepening candidate (D1-D9 in POST-1.0.0-ROADMAP.md) to enter the grilling loop; no interface designs before the pick"
+    - "Decide on installing shortlisted skills (brainstorming, improve-codebase-architecture, grill-me — see POST-1.0.0-ROADMAP.md §7)"
+    - "Patch lane first (P1 RabbitMQ CI job, P2 chaos automation, P5 SECURITY.md) before the 1.1 deploy-trust minor"
+  next_skill: deepen-architecture
