@@ -40,7 +40,9 @@ business logic.
 ```
 worker start --transport=loopback|tcp [--listen=host:port]
              [--publish=none|amqp]
+             [--idle-timeout-ms=ms]
              [--amqp-address=host:port] [--amqp-vhost=vhost]
+             [--log-level=level] [--log-format=text|json]
              [--metrics-listen=host:port|off]
 worker version
 worker help
@@ -161,7 +163,7 @@ a specific engine operation. The mapping is:
 
 | FPKG message type | Engine operation | Description |
 | ----------------- | ---------------- | ----------- |
-| `signal_package` | `hash` | **The canonical path.** A collected SignalPackage body is deserialized, validated, and hashed to produce the canonical SHA-256 fingerprint. This is the operation the browser SDK's packages exercise by default. |
+| `signal_package` | `hash` | **The canonical path.** A collected SignalPackage body is deserialized, validated, and hashed to produce the two-digest fingerprint result: the full SHA-256 digest plus the resize-stable core digest. This is the operation the browser SDK's packages exercise by default. |
 
 Other message types drive the remaining engine operations (`validate`,
 `normalize`, `entropy`, `similarity`, `risk`, `package`, and the codec
@@ -183,13 +185,33 @@ u8 status | engine result
 | Fragment | Type | Description |
 | -------- | ---- | ----------- |
 | status | `u8` | The engine `Status` value. `0` means success; a non-zero value signals an error (for example, `unsupported_version` for an unknown schema). |
-| engine result | varies | The operation's output — for `signal_package → hash`, the 32-byte SHA-256 digest; for other operations, their respective results. |
+| engine result | varies | The operation's output — for `signal_package → hash`, the 72-byte two-digest `fingerprint_result` v2 payload described below. |
 
-This is exactly the shape that surfaces to the browser SDK as a `WorkerReply`.
-The `status` byte becomes `WorkerReply.status`, and the digest becomes
-`digestHex`. See [Browser SDK](/docs/guides/browser-sdk/) for how the client consumes
-it. An unknown or unsupported schema version is rejected at the engine
-boundary and surfaces as a non-zero `status` rather than a malformed digest.
+For the canonical path the engine result is the versioned
+`fingerprint_result` layout (ADR-013 §3): the 36-byte v1 prefix is unchanged
+for existing consumers and the stable-core triple is appended at the tail,
+so the v2 result is 72 bytes:
+
+```
+[32] digest      | u16 feature_count      | u16 schema_version   ← v1 prefix (36 bytes)
+[32] core_digest | u16 core_feature_count | u16 core_version    ← appended (36 bytes)
+```
+
+`core_digest` covers the 24-feature stable subset — window geometry,
+viewport size, `devicePixelRatio` and orientation are deliberately excluded
+— so a resize changes the full digest but keeps the core digest.
+`core_version` distinguishes a device change from a change to the subset
+definition itself. A v1 worker (or a consumer that reads only the first 36
+bytes) still parses the v1 prefix unchanged.
+
+This is exactly the shape that surfaces to the browser SDK as a
+`WorkerReply`: `status` becomes `WorkerReply.status`, the v1 prefix maps to
+`digestHex`/`featureCount`/`schemaVersion`, and the appended core triple
+maps to `coreDigestHex`/`coreFeatureCount`/`coreVersion` — with
+`coreDigestHex` documented as the identity key. See
+[Browser SDK](/docs/guides/browser-sdk/) for how the client consumes it. An
+unknown or unsupported schema version is rejected at the engine boundary and
+surfaces as a non-zero `status` rather than a malformed digest.
 
 ## A complete worker invocation
 

@@ -20,7 +20,7 @@ The implementation lives across `src/core/hashing/`:
 | ---- | -------- |
 | `feature.zig` | `hashFeature` — hashes one `FeatureValue`, type-tagging it first. |
 | `hasher.zig` | `Hasher` — incremental `init` / `add` / `final` over metadata + features. |
-| `fingerprint.zig` | `hashFingerprint` / `hashFingerprintBuffer` — hash a whole fingerprint, sorting features first. |
+| `fingerprint.zig` | `hashFingerprint` / `hashFingerprintBuffer` — hash a whole fingerprint, sorting features first. `hashCoreFingerprintBuffer` — the stable-core digest over the registry-flagged `core` subset. |
 
 ## The three-step recipe
 
@@ -124,6 +124,41 @@ hasher.final(&hash);                          // [32]u8
 `Hasher.count()` reports the number of features absorbed so far. The caller
 is responsible for feeding features in a deterministic order (e.g. sorted by
 `FeatureID`); `add` itself does not sort.
+
+## The stable-core digest
+
+The `hash` operation produces **two** digests per package (ADR-013 §3): the
+full digest above, and a second digest over the **stable-core subset** —
+the features the registry flags `core` (D-v1-7), currently 24 of the 102
+signals. Window geometry, viewport size, `devicePixelRatio`, and screen
+orientation are deliberately excluded, so a resize, fullscreen toggle,
+minimise, or zoom changes the full digest but keeps the core digest — the
+resize-stable value that identity systems key on.
+
+`hashCoreFingerprintBuffer` composes identically to
+`hashFingerprintBuffer` — same type-tagged `(id, value-hash)` pairs in sorted
+order, no metadata — but skips every feature whose registry flags are not
+`core`, and returns how many features contributed:
+
+```zig
+// Both digests from one canonicalized package (src/engine/ops/hash.zig):
+var digest: [32]u8 = undefined;
+var core_digest: [32]u8 = undefined;
+const core_feature_count =
+    core.hashing.hashCoreFingerprintBuffer(fp.features, &core_digest);
+core.hashing.hashFingerprintBuffer(fp.features, &digest);
+```
+
+The subset is frozen by `core_version` (currently `1`): a comptime guard in
+`src/model/definitions.zig` pins the `.core` flags and the `core_subset`
+list to exact agreement, so a silent subset change is a compile error, and
+the FNV-1a signature of the subset is pinned by the test suite — editing the
+subset requires the deliberate two-key update (new pinned signature *and* a
+`core_version` bump). The version ships in the `fingerprint_result` payload
+so a consumer can tell a device change from a subset-definition change. Both
+digests appear in the 72-byte v2 `fingerprint_result` — the 36-byte v1
+prefix followed by the core triple — and surface to the SDK as `digestHex`
+(full signature) and `coreDigestHex` (the identity key).
 
 ## Zig reference (core.hashing)
 

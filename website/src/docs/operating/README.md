@@ -54,7 +54,7 @@ sequenceDiagram
     B->>I: POST SignalPackage v2 (x-fpkg-* + SHA-256)
     I->>W: FPKG request frame
     W->>W: engine.process: validate, normalize, hash, entropy, risk
-    W-->>B: reply frame (u8 status + digest)
+    W-->>B: reply frame (u8 status + two digests)
     W->>E: AMQP result.<message-type>
     E->>P: result event (routing key result.*)
 ```

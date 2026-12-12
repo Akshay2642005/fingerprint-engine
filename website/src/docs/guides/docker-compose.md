@@ -89,8 +89,11 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     command: >-
       worker start
       --transport=tcp
@@ -134,9 +137,8 @@ A few things to call out about this file:
   The `depends_on` with `condition: service_healthy` waits for RabbitMQ to
   pass its `healthcheck` before the worker starts, avoiding a race where the
   worker boots before the broker accepts connections.
-- **Ingress `FINGERPRINT_WORKER=worker:8080`** — the ingress reaches the
-  worker by the `worker` hostname. There is no IP to update when the worker
-  restarts.
+- **Ingress `FPKG_WORKERS=worker:8080`** — the ingress reaches the worker by
+  the `worker` hostname. There is no IP to update when the worker restarts.
 - Both worker and ingress sit on the same `fingerprint` bridge network, which
   is what makes `rabbitmq`, `worker`, and `ingress` resolvable as hostnames.
 
@@ -201,7 +203,7 @@ See [Browser SDK](/docs/guides/browser-sdk/) for the full collection contract.
 
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
-| Worker fails to connect to RabbitMQ | Brokker not ready when the worker boots | Use `condition: service_healthy` on `depends_on` (already set above) and restart the stack. |
+| Worker fails to connect to RabbitMQ | Broker not ready when the worker boots | Use `condition: service_healthy` on `depends_on` (already set above) and restart the stack. |
 | Ingress cannot reach `worker:8080` | Ingress and worker on different networks | Ensure both list the same `fingerprint` network. |
 | Browser SDK POST returns non-2xx | Ingress not yet started, or wrong ingress URL | Check `docker compose ps`; confirm the `ingressUrl` points at the published port. |
 | `rabbitmq` hostname unresolved | `docker compose` network not shared | Keep every service on the same named network. |
