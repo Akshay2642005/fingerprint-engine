@@ -67,15 +67,19 @@ services:
       - rabbitmq_logs:/var/log/rabbitmq
 
   worker:
-    image: ghcr.io/akshay2642005/fingerprint-engine/fingerprint-worker:v0.5.0
+    image: ghcr.io/akshay2642005/fingerprint-engine/fingerprint-worker:1.0.0-rc.2
     container_name: fingerprint-worker
     restart: always
     ports:
       - "8081:8080"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # Interpolated from your shell/.env (see .env.example); defaults to the
+      # bundled broker's guest/guest only when unset — development only, and
+      # the worker warns loudly on that default. Set BOTH or NEITHER: a
+      # half-pair fails worker startup (ADR-017).
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     command:
       - "start"
       - "--transport=tcp"
@@ -86,7 +90,7 @@ services:
       - rabbitmq
 
   ingress:
-    image: ghcr.io/akshay2642005/fingerprint-engine/fingerprint-ingress:v0.5.0
+    image: ghcr.io/akshay2642005/fingerprint-engine/fingerprint-ingress:1.0.0-rc.2
     container_name: fingerprint-ingress
     restart: always
     ports:
@@ -131,19 +135,23 @@ every annotated, versioned git tag (`v*`):
 
 | Image | Source Dockerfile | Tags pushed |
 | ----- | ----------------- | ----------- |
-| `ghcr.io/akshay2642005/fingerprint-engine/fingerprint-worker` | `deploy/Dockerfile.worker` | `:<version>` (e.g. `v0.5.0`) and `:latest` |
-| `ghcr.io/akshay2642005/fingerprint-engine/fingerprint-ingress` | `deploy/Dockerfile.ingress` | `:<version>` (e.g. `v0.5.0`) and `:latest` |
+| `ghcr.io/akshay2642005/fingerprint-engine/fingerprint-worker` | `deploy/Dockerfile.worker` | `:<version>` (e.g. `1.0.0-rc.2`); `:latest` only on stable tags |
+| `ghcr.io/akshay2642005/fingerprint-engine/fingerprint-ingress` | `deploy/Dockerfile.ingress` | `:<version>` (e.g. `1.0.0-rc.2`); `:latest` only on stable tags |
 
 Jobs `release-docker` and `release-docker-ingress` build and push these
-images with `docker/build-push-action`, tagging each with both the full
-version and `latest`, and attaching OCI labels for source repository and
-version. Both images are Alpine-based, run the component binary via `tini`
-as PID 1 under an unprivileged service user, and expose port 8080. The
-version tag always matches `build.zig.zon`, the single source of truth for
-versioning.
+images with `docker/build-push-action`, tagging each with the full version
+(tag name without the leading `v`) and — only when the tag is a stable
+release (no `-`) — also `latest`, and attaching OCI labels for source
+repository and version. Pre-release tags such as `v1.0.0-rc.2` push the
+versioned image only, so `:latest` stays on the last stable release
+image (currently the v0.7.2 images). Both images are Alpine-based, run
+the component binary via `tini` as PID 1 under an unprivileged service
+user, and expose port 8080. The version tag always matches
+`build.zig.zon`, the single source of truth for versioning.
 
 Pull with the exact tag used by your deployment rather than `:latest` when
-you need reproducibility; `:latest` is intended for rolling environments.
+you need reproducibility; `:latest` tracks the last stable release and is
+intended for rolling environments.
 
 ## Cross-platform native binaries
 
@@ -166,7 +174,7 @@ test containers only—not shipped in the browser SDK).
 Extract a Linux tarball on a server and run, for example:
 
 ```bash
-tar xzf fingerprint-0.4.1-x86_64-linux-musl.tar.gz
+tar xzf fingerprint-1.0.0-rc.2-x86_64-linux-musl.tar.gz
 FPKG_AMQP_USER=... FPKG_AMQP_PASSWORD=... ./worker start --transport=tcp \
   --listen=0.0.0.0:8080 --publish=amqp --amqp-address=rabbitmq:5672
 ```
@@ -177,7 +185,7 @@ with identical argv contracts, so one artifact can serve both roles.
 ## How release artifacts are produced
 
 The pipeline lives in `.github/workflows/release.yml` and triggers on an
-annotated git tag push matching `v*` (for example `v0.5.0`):
+annotated git tag push matching `v*` (for example `v1.0.0-rc.2`):
 
 1. **Pre-release tests** (`test`): runs `zig build test` on the tagged tree.
    Nothing else publishes until this job is green.
@@ -189,12 +197,23 @@ annotated git tag push matching `v*` (for example `v0.5.0`):
    `fingerprint-<version>.wasm`.
 4. **GitHub Release** (`create-release`, after 2 and 3): assembles the
    tarballs and WASM artifact, generates release notes referencing the image
-   tags, npm package, and changelog, and publishes the release.
+   tags, npm package, and changelog, and publishes the release — marked as a
+   pre-release whenever the tag contains a `-` (e.g. `v1.0.0-rc.2`).
 5. **GHCR images** (`release-docker`, `release-docker-ingress`): each logs
-   into GHCR and pushes its image at `:<version>` and `:latest`.
-6. **npm** (`publish-npm`): builds the browser SDK (`zig build
-   clients:browser`) and publishes `@akshay2642005/fingerprint-sdk@<version>`
-   unless that version already exists.
+   into GHCR and pushes its image at `:<version>`; `:latest` is added only
+   for stable tags, so pre-release images never take over `:latest`.
+6. **npm** (`publish-npm`): skipped entirely when the engine tag version
+   differs from the SDK package version (SDK publishes stay on the manual
+   SDK Publish workflow). When they match, it builds the browser SDK
+   (`zig build clients:browser`), skips the publish if that version already
+   exists on npm, and otherwise publishes
+   `@akshay2642005/fingerprint-sdk@<version>` — to `@next` for pre-releases,
+   to `latest` only for stable versions. Known gap: the tag-driven job
+   lacks the `npm install` / pinned-`tsc`-on-PATH steps the SDK Publish
+   workflow has, so the v1.0.0-rc.2 run failed at the `clients:browser`
+   build and the tag published nothing to npm (dist-tags unchanged:
+   `next` = 1.0.0-rc.2, `latest` = 0.4.1). A fix is planned with the
+   stable 1.0.0 cut.
 
 Versioning is compile-time-tracked: `build.zig` parses `.version` from
 `build.zig.zon` and injects it into the binaries (CLI, AMQP connection

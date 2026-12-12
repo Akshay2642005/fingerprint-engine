@@ -91,7 +91,12 @@ connection errors. Consequences:
 
 - A log line `worker: publish confirmed` means the broker accepted and
   persisted the message, not merely that it was written to a socket.
-- Network failures surface as `publish dropped: <error>` warning lines and
+- Unroutable frames (mandatory publish returned by the broker) are
+  dead-lettered exactly once through `fingerprint.dlx` instead of being
+  silently dropped — this covers both the reply frame and the
+  `collection_event` envelope frame, which share one publish-with-DLQ path
+  (ADR-016).
+- Other network failures surface as `publish dropped: <error>` warning lines and
   the frame is dropped—the v1 policy is to keep serving page traffic rather
   than block on an unavailable broker. The broker's durability plus the
   supervisor's restart policy cover the gap.

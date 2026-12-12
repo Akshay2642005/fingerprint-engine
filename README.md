@@ -141,7 +141,14 @@ if (assertAllowed().blocked) {
 
 | Package | Platform | Status |
 | --------- | ---------- | -------- |
-| [`@akshay2642005/fingerprint-sdk`](https://www.npmjs.com/package/@akshay2642005/fingerprint-sdk) | npm (browser, ESM) | ✅ Published (0.1.x WASM-era; 0.2.x signal-collection SDK) |
+| [`@akshay2642005/fingerprint-sdk`](https://www.npmjs.com/package/@akshay2642005/fingerprint-sdk) | npm (browser, ESM) | ✅ Published — `1.0.0-rc.2` on `@next` (current pre-release); `latest` still `0.4.1` until stable `1.0.0` |
+
+Current release stage: **v1.0.0-rc.2** (2026-12-12) is the current
+pre-release — the engine version synced to the SDK on top of the rc.1
+hardening cut (BUG-018 AMQP early-deliver fix, envelope dead-lettering,
+ADR-017 credential completion). **v0.7.2** remains the last stable release:
+GHCR `:latest` still carries the v0.7.2 images, and npm `latest` is still
+`0.4.1`. Stable `1.0.0` has not shipped yet and is the next cut.
 
 ## Project Structure
 
