@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
+First stable 1.0.0. The engine and the browser SDK ship aligned at `1.0.0`:
+this tag publishes the GitHub release and GHCR images (with `:latest` moving
+to `1.0.0`) and the SDK to npm `latest`.
+
+### Added
+
+- **Two-digest fingerprint result, delivered end-to-end** (since v0.7.2/rc.1):
+  every reply carries the full digest plus the resize-stable core digest
+  (`coreDigestHex`, `coreFeatureCount`, `coreVersion`). `coreDigestHex` is
+  the identity key — it survives resize, fullscreen, minimise and zoom;
+  `digestHex` remains the full signature and changes with window geometry.
+- **Envelope dead-lettering (ADR-016 completed):** unroutable
+  `collection_event` publishes now share the reply path's exactly-once DLX
+  republish and counters instead of being silently dropped.
+- **Full-semver version reporting:** binaries print the complete version
+  including prerelease suffixes during the rc.1/rc.2 cycle.
+
+### Fixed
+
+- **BUG-018 — AMQP consumer no longer aborts on early deliveries:**
+  `basic.deliver` frames arriving during the publisher-confirm wait are
+  stashed and handed to the next `consume_next()` call instead of
+  terminating the client. (CI previously passed vacuously — no workflow
+  provided a broker for the live e2e.)
+- **Release pipeline:** prerelease tags mark GitHub releases as prereleases
+  and keep GHCR `:latest` on stable tags; the tag-driven npm job now
+  installs SDK dependencies (pinned `tsc` on PATH) before building, and
+  only runs when the SDK version equals the tag.
+
+### Removed (breaking)
+
+- **Deprecated credential flags removed** — `--amqp-user`
+  and `--amqp-password` no longer parse (ADR-017 §2, deprecated since
+  v0.7.0). Migrate to the `FPKG_AMQP_USER` / `FPKG_AMQP_PASSWORD`
+  environment variables. Half-pair env credentials fail startup; the
+  `guest`/`guest` development default warns loudly. `--amqp-address` and
+  `--amqp-vhost` are unchanged.
+
 ## [1.0.0-rc.2] - 2026-12-12
 
 > Pre-release — engine version synced to the browser SDK. No functional
@@ -247,7 +287,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engine suite: **491/491** (468 unit + 23 integration).
 - SDK: **28/28** runtime contract tests plus the type-level surface suite.
 
-## [1.0.0-rc.1] - 2026-10-21
+## [SDK 1.0.0-rc.1] - 2026-10-21
 
 > **Pre-release** — install with `npm install @akshay2642005/fingerprint-sdk@next`.
 > This is the frozen SDK 1.0 surface; no `latest` promotion until 1.0.0 final.
