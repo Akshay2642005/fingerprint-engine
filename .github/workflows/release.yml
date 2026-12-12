@@ -160,7 +160,7 @@ jobs:
           - \`ghcr.io/${GITHUB_REPOSITORY,,}/fingerprint-ingress:${TAG}\`
 
           **npm:**
-          - \`@akshay2642005/fingerprint-sdk@${VERSION}\`
+          - \`@akshay2642005/fingerprint-sdk\` (versioned independently — published via the SDK Publish workflow; engine tags do not publish npm)
           EOF
 
       - name: Create GitHub Release
@@ -172,7 +172,7 @@ jobs:
             release-assets/*
             RELEASE_NOTES.md
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
 
   release-docker:
     name: Release worker image (GHCR)
@@ -188,8 +188,15 @@ jobs:
       - name: Set image metadata
         id: meta
         run: |
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/fingerprint-worker" >> "$GITHUB_OUTPUT"
+          VERSION="${GITHUB_REF_NAME#v}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/fingerprint-worker"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          # :latest tracks stable tags only; prerelease tags push versioned images only.
+          case "$GITHUB_REF_NAME" in
+            *-*) echo "tags=${IMAGE}:${VERSION}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "tags=${IMAGE}:${VERSION},${IMAGE}:latest" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -204,9 +211,7 @@ jobs:
           context: .
           file: deploy/Dockerfile.worker
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
@@ -225,8 +230,15 @@ jobs:
       - name: Set image metadata
         id: meta
         run: |
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/fingerprint-ingress" >> "$GITHUB_OUTPUT"
+          VERSION="${GITHUB_REF_NAME#v}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/fingerprint-ingress"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          # :latest tracks stable tags only; prerelease tags push versioned images only.
+          case "$GITHUB_REF_NAME" in
+            *-*) echo "tags=${IMAGE}:${VERSION}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "tags=${IMAGE}:${VERSION},${IMAGE}:latest" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -241,9 +253,7 @@ jobs:
           context: .
           file: deploy/Dockerfile.ingress
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
