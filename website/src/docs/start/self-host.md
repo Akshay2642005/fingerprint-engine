@@ -67,8 +67,11 @@ services:
       - "--amqp-vhost=/"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -88,8 +91,11 @@ services:
       - "--amqp-vhost=/"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -109,8 +115,11 @@ services:
       - "--amqp-vhost=/"
     environment:
       - FPKG_LOG_LEVEL=info
-      - FPKG_AMQP_USER=guest
-      - FPKG_AMQP_PASSWORD=guest
+      # ADR-017: env-first credentials, interpolated from your shell/.env
+      # (see .env.example). Unset keeps the bundled RabbitMQ guest/guest dev
+      # pair — development only, and the worker warns loudly on that default.
+      - FPKG_AMQP_USER=${FPKG_AMQP_USER:-guest}
+      - FPKG_AMQP_PASSWORD=${FPKG_AMQP_PASSWORD:-guest}
     depends_on:
       rabbitmq:
         condition: service_healthy
