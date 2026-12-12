@@ -1,12 +1,12 @@
-active_flow: v1-hardening
+active_flow: null
 active_epic_id: null
 active_story_id: null
 active_bug_id: null
 release:
   target_version: 1.0.0
-  last_tag: v1.0.0-rc.2
-  last_publish: "npm @akshay2642005/fingerprint-sdk@1.0.0-rc.2 (@next) — published separately via the SDK Publish workflow, NOT by the rc.2 engine tag (its Publish to npm job failed at the clients:browser build; see SESSION.yaml)"
-  next_target: 1.0.0
+  last_tag: v1.0.0
+  last_publish: "npm @akshay2642005/fingerprint-sdk@1.0.0 (latest) via tag-driven release v1.0.0 (run 48964983561)"
+  next_target: post-1.0.0 (M7.1/M9/M10 per ROADMAP)
 epic_cycle:
   current_step: null
   next_skill: null
@@ -15,8 +15,8 @@ bug_cycle:
   current_step: null
   completed_steps: [1, 2, 3, 4, 5]
 git:
-  branch: docs/sync-rc2
-  hash: beae5aa
+  branch: develop
+  hash: 3171226
   base: develop
 testing:
   total_tests: 599
@@ -25,8 +25,8 @@ testing:
   sdk: 31
   status: green
 handoff:
-  last_step_completed: "v1.0.0-rc.2 released to master (PR #87, tag v1.0.0-rc.2 on a8d0159, version-synced with the SDK, no functional changes since rc.1); post-rc.2 docs sync in progress on docs/sync-rc2"
+  last_step_completed: "Stable v1.0.0 shipped to master (PR #92, tag v1.0.0 on 3171226, run 48964983561): full GitHub release, GHCR :latest moved to 1.0.0, SDK published to npm latest with provenance"
   open_decisions:
-    - "Stable 1.0.0 is the next cut: engine tag v1.0.0, SDK 1.0.0 to npm latest, and removal of the deprecated --amqp-user/--amqp-password flags (ADR-017 §2)"
-    - "Known pipeline gap: the rc.2 tag's Publish to npm job failed at zig build clients:browser (tsc FileNotFound — release.yml lacks the npm-install/tsc-PATH steps sdk-publish.yml has); fix planned with the stable 1.0.0 cut. npm was untouched by the rc.2 tag: next = 1.0.0-rc.2, latest = 0.4.1"
-  next_skill: kickoff-branch
+    - "Post-1.0 roadmap: M7.1 identity anchoring (platform), M9 signal breadth/SDK ergonomics, M10 platform integration — all post-1.0 by locked decision"
+    - "Follow-up: add a RabbitMQ services job to CI so the AMQP push-consumer e2e stops passing vacuously without a broker"
+  next_skill: survey-context

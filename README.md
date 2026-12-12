@@ -141,14 +141,16 @@ if (assertAllowed().blocked) {
 
 | Package | Platform | Status |
 | --------- | ---------- | -------- |
-| [`@akshay2642005/fingerprint-sdk`](https://www.npmjs.com/package/@akshay2642005/fingerprint-sdk) | npm (browser, ESM) | ✅ Published — `1.0.0-rc.2` on `@next` (current pre-release); `latest` still `0.4.1` until stable `1.0.0` |
+| [`@akshay2642005/fingerprint-sdk`](https://www.npmjs.com/package/@akshay2642005/fingerprint-sdk) | npm (browser, ESM) | ✅ Published — `1.0.0` on npm `latest` (stable); `1.0.0-rc.2` remains on `@next` |
 
-Current release stage: **v1.0.0-rc.2** (2026-12-12) is the current
-pre-release — the engine version synced to the SDK on top of the rc.1
-hardening cut (BUG-018 AMQP early-deliver fix, envelope dead-lettering,
-ADR-017 credential completion). **v0.7.2** remains the last stable release:
-GHCR `:latest` still carries the v0.7.2 images, and npm `latest` is still
-`0.4.1`. Stable `1.0.0` has not shipped yet and is the next cut.
+Current release stage: **v1.0.0** (2026-12-12) is the current stable
+release — engine and SDK aligned at `1.0.0` (npm `latest` = `1.0.0`; the
+`@next` dist-tag still carries the `1.0.0-rc.2` pre-release). It carries
+the rc.1/rc.2 hardening: the two-digest reply with `coreDigestHex` as the
+identity key, BUG-018 AMQP early-deliver fix, envelope dead-lettering,
+and ADR-017 credential completion with the deprecated
+`--amqp-user`/`--amqp-password` flags removed. GHCR `:latest` tracks the
+`1.0.0` images.
 
 ## Project Structure
 

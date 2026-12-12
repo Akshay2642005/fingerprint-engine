@@ -1,25 +1,37 @@
 # Release Plan — Fingerprint Engine
 target_version: 1.0.0
-next_target: 1.0.0
+next_target: post-1.0.0 (M7.1/M9/M10 per ROADMAP)
 note: |
-  v1.0.0-rc.2 is the current shipped pre-release (2026-12-12): the engine
-  version synced to the SDK, with no functional changes since v1.0.0-rc.1.
-  v0.7.2 remains the last stable release: a patch delivering the resize-stable
-  core digest to every consumer (BUG-017). Stable 1.0.0 has NOT shipped yet;
-  it is the next cut (engine tag v1.0.0, SDK 1.0.0 to npm `latest`; the
-  deprecated --amqp-user/--amqp-password flags are already removed on develop
-  per ADR-017 §2 — PR #90 — so the stable cut carries that removal to master;
-  credentials are env-only from 1.0.0 on). The path
-  to v1.0.0 is defined in specs/planning/ROADMAP-v1.0.0.md.
-  The browser SDK is versioned independently: `1.0.0-rc.2` is live under the
-  npm `next` dist-tag and `latest` is still 0.4.1. Engine tags skip the npm
-  publish when the tag and package versions differ; when they match (the
-  rc.2 cut) the tag-driven job builds the package first — and that build
-  failed on rc.2 (see the rc.2 entry below), so npm was untouched by the tag.
+  v1.0.0 is the current shipped stable release (2026-12-12): engine tag
+  v1.0.0 + SDK 1.0.0 published to npm `latest` by the fixed tag-driven
+  pipeline (guard-first npm job with pinned-tsc install steps, PR #92,
+  run 48964983561). The deprecated --amqp-user/--amqp-password flags are
+  removed from 1.0.0 on (ADR-017 §2, PR #90); credentials are env-only.
+  npm dist-tags after the cut: `latest` = 1.0.0, `next` = 1.0.0-rc.2.
+  Post-1.0 work follows specs/planning/ROADMAP-v1.0.0.md (M7.1/M9/M10,
+  all post-1.0 by locked decision).
   M7 was re-dated 2026-10-27 to Weeks 5–6 (Oct 27 – Nov 6) after the
   superseded Zig store work was removed, and shipped early on 2026-10-27.
 
 releases:
+  v1.0.0:
+    status: released
+    date: "2026-12-12"
+    epics:
+      - e13-v1-hardening
+    summary: |
+      First stable release, engine and SDK aligned at 1.0.0. Carries the
+      rc.1/rc.2 hardening: two-digest reply (coreDigestHex identity key),
+      BUG-018 AMQP early-deliver fix, envelope dead-lettering, ADR-017
+      completion including REMOVAL of --amqp-user/--amqp-password
+      (breaking; env-only credentials), full-semver version reporting.
+      Release pipeline: guard-first tag-driven npm job with pinned-tsc
+      install steps (the rc.2 run failed on missing tsc); prerelease tags
+      mark GitHub prereleases and keep GHCR :latest on stable. Verified
+      post-tag (run 48964983561): full GitHub release, GHCR :latest =
+      :1.0.0 digests, SDK published to npm `latest` with provenance
+      (38 files); `next` remains 1.0.0-rc.2. Engine 599/599; SDK 31/31.
+
   v1.0.0-rc.2:
     status: released
     date: "2026-12-12"
